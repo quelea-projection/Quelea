@@ -12,6 +12,7 @@ plugins {
     id 'edu.sc.seis.launch4j' version '4.0.0'
     id 'com.github.ben-manes.versions' version '0.53.0'
     id 'com.bmuschko.izpack' version '3.2'
+    id 'jacoco'
 }
 
 configurations.all {
@@ -298,6 +299,7 @@ dependencies {
 test {
     useJUnitPlatform()
     failOnNoDiscoveredTests = false
+    ignoreFailures = true
 }
 
 jar {

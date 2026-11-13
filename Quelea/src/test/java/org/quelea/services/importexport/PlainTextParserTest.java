@@ -125,7 +125,6 @@ class PlainTextParserTest {
 
 
     @Test
-    @Disabled("Pending fix for issue: PlainTextParser swallows missing file instead of throwing IOException")
     @DisplayName("Should propagate IOException when the target file does not exist")
     void should_ThrowIOException_When_FileDoesNotExist(@TempDir Path temporaryFolder) {
         File nonExistentFile = temporaryFolder.resolve("NonExistent.txt").toFile();
