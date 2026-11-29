@@ -563,11 +563,12 @@
 }
 
 .scroll-bar:vertical {
-    -fx-pref-width: 11;
+    /* JavaFX sets the minimum thumb length to 1.5 times the bar breadth. */
+    -fx-pref-width: 16;
 }
 
 .scroll-bar:horizontal {
-    -fx-pref-height: 11;
+    -fx-pref-height: 16;
 }
 
 .scroll-bar > .increment-button,
