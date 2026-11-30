@@ -1,10 +1,12 @@
 package org.quelea.windows.video;
 
+import com.sun.jna.Pointer;
 import org.freedesktop.gstreamer.Caps;
 import org.freedesktop.gstreamer.ElementFactory;
 import org.freedesktop.gstreamer.PadDirection;
 import org.freedesktop.gstreamer.PluginFeature;
 import org.freedesktop.gstreamer.Registry;
+import org.freedesktop.gstreamer.glib.Natives;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +64,38 @@ enum GpuVideoRoute {
     static boolean isVideoDecoder(ElementFactory factory) {
         String klass = factory.getKlass();
         return klass != null && klass.contains("Decoder") && (klass.contains("Video") || klass.contains("Image"));
+    }
+
+    // On NVIDIA, D3D12 can advertise 16384-wide H.264 even when its decoder
+    // heap fails with DXGI_ERROR_DEVICE_REMOVED above 4096. DXVA11 reports
+    // the actual limit on the same adapter. Compare only dimensions because
+    // the APIs can advertise different stream formats for the same hardware.
+    static boolean exceedsD3d12DecoderSize(ElementFactory factory, Pointer inputCaps) {
+        if (!"d3d12".equals(factory.getPluginName()) || !isVideoDecoder(factory)) return false;
+        Caps input = Natives.objectFor(inputCaps, Caps.class, false, false);
+        if (input == null || input.size() == 0) return false;
+        var video = input.getStructure(0);
+        if (!video.hasName("video/x-h264") || !video.hasField("width", Integer.class)
+                || !video.hasField("height", Integer.class)) return false;
+        int width = video.getInteger("width");
+        int height = video.getInteger("height");
+        if (Math.max(width, height) <= 4096) return false;
+        try (var candidate = factory.create(null); Caps codec = Caps.fromString("video/x-h264")) {
+            if (candidate == null || !Integer.valueOf(0x10de).equals(candidate.get("vendor-id"))) return false;
+            Object adapter = candidate.get("adapter-luid");
+            if (adapter == null) return false;
+            var decoders = ElementFactory.listGetElementsFilter(ElementFactory.ListType.DECODER,
+                    PluginFeature.Rank.NONE, codec, PadDirection.SINK, false);
+            for (ElementFactory peer : decoders) {
+                if (!"d3d11".equals(peer.getPluginName())) continue;
+                try (var dxva = peer.create(null)) {
+                    if (dxva != null && adapter.equals(dxva.get("adapter-luid"))) {
+                        return !canOutput(peer, "video/x-raw(memory:D3D11Memory),width=" + width + ",height=" + height);
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private boolean supports(ElementFactory factory) {

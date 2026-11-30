@@ -1,5 +1,7 @@
 package org.quelea.windows.video;
 
+import com.sun.jna.Callback;
+import com.sun.jna.Pointer;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
@@ -15,10 +17,13 @@ import javafx.scene.paint.Color;
 import javafx.util.Duration;
 import org.freedesktop.gstreamer.Bus;
 import org.freedesktop.gstreamer.Bin;
+import org.freedesktop.gstreamer.Caps;
+import org.freedesktop.gstreamer.ElementFactory;
 import org.freedesktop.gstreamer.Format;
 import org.freedesktop.gstreamer.elements.PlayBin;
 import org.freedesktop.gstreamer.elements.PlayFlags;
 import org.freedesktop.gstreamer.elements.URIDecodeBin;
+import org.freedesktop.gstreamer.glib.Natives;
 import org.freedesktop.gstreamer.event.SeekFlags;
 import org.freedesktop.gstreamer.event.SeekType;
 import org.quelea.services.utils.GStreamerInitState;
@@ -120,6 +125,7 @@ public class VidDisplay {
     private boolean gpuUnavailable;
     /** The next native surface type to try for the current URI. */
     private int gpuRouteIndex;
+    private boolean forceSoftwareDecoder;
     private final BooleanProperty gpuActive = new SimpleBooleanProperty(false);
     private boolean requestedPlaying;
     private final AtomicInteger gpuPipelines = new AtomicInteger();
@@ -246,9 +252,9 @@ public class VidDisplay {
         retireGpuIfUnused();
     }
 
-    private void gpuDecodeFailed(Throwable ex) {
+    private void gpuDecodeFailed(String reason) {
         if (disposed || player == null || !player.gpu) return;
-        LOGGER.log(Level.INFO, "GPU video route " + player.route + " failed for this stream", ex);
+        LOGGER.log(Level.INFO, "GPU video route {0} unavailable for this stream: {1}", new Object[]{player.route, reason});
         gpuRouteIndex++;
         restartWithAvailableSink();
     }
@@ -256,7 +262,7 @@ public class VidDisplay {
     private void restartWithAvailableSink() {
         gpuActive.set(canUseGpu());
         Player previous = player;
-        if (previous != null && previous.gpu) {
+        if (previous != null && (previous.gpu || forceSoftwareDecoder && !previous.softwareOnly)) {
             long position = previous.duration > 0
                     ? Math.max(0, (long) (previous.position * previous.duration)) : 0;
             boolean wasPlaying = requestedPlaying;
@@ -338,6 +344,7 @@ public class VidDisplay {
             // Never point an existing PlayBin at another file.
             releasePlayer();
             gpuRouteIndex = 0;
+            forceSoftwareDecoder = false;
             gpuActive.set(canUseGpu());
         }
     }
@@ -460,6 +467,17 @@ public class VidDisplay {
         }
     }
 
+    // These signals lend their arguments for the duration of the callback.
+    // gst1-java's typed callbacks can promote a cached borrowed wrapper to
+    // an owner without acquiring a reference or installing a GObject toggle.
+    private interface SelectFactory extends Callback {
+        int invoke(Pointer source, Pointer pad, Pointer caps, Pointer factory, Pointer data);
+    }
+
+    private interface UnknownType extends Callback {
+        void invoke(Pointer source, Pointer pad, Pointer caps, Pointer data);
+    }
+
     /**
      * One PlayBin, its video sink and the thread that talks to it. Methods are
      * called on the FX thread unless their comment says otherwise.
@@ -470,6 +488,7 @@ public class VidDisplay {
         private final PlayBin playBin;
         private final FXImageSink sink;
         private final boolean gpu;
+        private final boolean softwareOnly;
         private final GpuVideoOutput output;
         private final GpuVideoRoute route;
         private final ScheduledThreadPoolExecutor thread;
@@ -490,16 +509,22 @@ public class VidDisplay {
         private volatile double position;
         private volatile boolean released;
         private volatile long duration = -1;
-        private PauseTransition gpuTimeout;
+        private PauseTransition videoTimeout;
+        private boolean receivedImage;
+        /** Set during discovery, before PlayBin completes preroll. */
+        private volatile String missingVideoType;
+        private volatile boolean triedHardwareDecoder;
 
         Player(URI uri) {
             String name = "playbin " + id + "." + (++playerCount);
             gpu = canUseGpu();
+            softwareOnly = !gpu && forceSoftwareDecoder;
             output = gpu ? gpuOutput : null;
             route = gpu ? output.routes().get(gpuRouteIndex) : null;
             sink = gpu ? null : new FXImageSink();
             if (sink != null) {
                 sink.setOnFrame(() -> {
+                    receivedImage = true;
                     if (player == this && onFrame != null) onFrame.run();
                 });
             }
@@ -507,21 +532,32 @@ public class VidDisplay {
             NATIVE_PIPELINES.add(sequence);
             if (gpu) gpuPipelines.incrementAndGet();
             try {
-                if (gpu) {
+                if (!softwareOnly) {
                     playBin.connect((Bin.ELEMENT_ADDED) (bin, element) -> {
-                        if (element instanceof URIDecodeBin decodeBin) {
-                            decodeBin.connect((URIDecodeBin.AUTOPLUG_SELECT) (source, pad, caps, factory) ->
-                                    output.allows(route, factory) ? URIDecodeBin.AutoplugSelectResult.TRY
-                                            : URIDecodeBin.AutoplugSelectResult.SKIP);
-                        }
+                        if (element instanceof URIDecodeBin decodeBin) configureDecoders(decodeBin);
                     });
+                    // A playable audio track makes preroll succeed even when decodebin
+                    // could not expose the video. Wait for discovery so an unsupported
+                    // alternative track doesn't interrupt a usable video stream.
+                    playBin.getBus().connect((Bus.ASYNC_DONE) source -> run(() -> {
+                        if (source.equals(playBin) && missingVideoType != null && (int) playBin.get("n-video") == 0) {
+                            decoderFailed("No decoder accepted " + missingVideoType);
+                        }
+                    }));
                 }
-                playBin.setVideoSink(gpu ? output.createSink(route, VidDisplay.this::gpuDecodeFailed) : sink.getSinkElement());
+                playBin.setVideoSink(gpu ? output.createSink(route, ex -> {
+                    LOGGER.log(Level.FINE, "GPU video rendering failed", ex);
+                    gpuDecodeFailed(ex.toString());
+                }) : sink.getSinkElement());
                 if (gpu) {
                     Set<PlayFlags> flags = EnumSet.copyOf(playBin.getFlags());
                     flags.add(PlayFlags.NATIVE_VIDEO);
                     flags.remove(PlayFlags.DEINTERLACE);
                     flags.remove(PlayFlags.SOFT_COLORBALANCE);
+                    playBin.setFlags(flags);
+                } else if (softwareOnly) {
+                    Set<PlayFlags> flags = EnumSet.copyOf(playBin.getFlags());
+                    flags.add(PlayFlags.FORCE_SW_DECODERS);
                     playBin.setFlags(flags);
                 }
                 if (!withAudio) {
@@ -542,9 +578,7 @@ public class VidDisplay {
                 playBin.getBus().connect((Bus.SEGMENT_DONE) (source, format, position) -> run(this::segmentDone));
                 playBin.getBus().connect((Bus.ERROR) (source, code, message) -> {
                     LOGGER.log(Level.WARNING, "Video error in {0}: {1}", new Object[]{name, message});
-                    if (gpu) Platform.runLater(() -> {
-                        if (player == this) gpuDecodeFailed(new IllegalStateException(message));
-                    });
+                    decoderFailed(message);
                 });
                 thread = new ScheduledThreadPoolExecutor(1, r -> {
                     Thread t = new Thread(r, "Video " + name);
@@ -561,10 +595,48 @@ public class VidDisplay {
             if (sink != null) image.bind(sink.imageProperty());
         }
 
+        private void configureDecoders(URIDecodeBin decodeBin) {
+            UnknownType unknown = (source, pad, ptr, data) -> {
+                if (ptr == null) return;
+                Caps caps = Natives.objectFor(ptr, Caps.class, false, false);
+                if (caps.size() == 0) return;
+                String type = caps.getStructure(0).getName();
+                if (type.startsWith("video/") || type.startsWith("image/")) missingVideoType = type;
+            };
+            decodeBin.connect("unknown-type", UnknownType.class, unknown, unknown);
+            SelectFactory select = (source, pad, caps, ptr, data) ->
+                    selectDecoder(Natives.objectFor(ptr, ElementFactory.class, false, false), caps).intValue();
+            decodeBin.connect("autoplug-select", SelectFactory.class, select, select);
+        }
+
+        private URIDecodeBin.AutoplugSelectResult selectDecoder(ElementFactory factory, Pointer caps) {
+            if ((gpu && !output.allows(route, factory)) || GpuVideoRoute.exceedsD3d12DecoderSize(factory, caps)) {
+                return URIDecodeBin.AutoplugSelectResult.SKIP;
+            }
+            if (!gpu && GpuVideoRoute.isVideoDecoder(factory) && factory.getKlass().contains("Hardware")) {
+                triedHardwareDecoder = true;
+            }
+            return URIDecodeBin.AutoplugSelectResult.TRY;
+        }
+
+        private void decoderFailed(String message) {
+            if (!gpu && !triedHardwareDecoder) return;
+            Platform.runLater(() -> {
+                if (player != this) return;
+                if (gpu) {
+                    gpuDecodeFailed(message);
+                } else {
+                    LOGGER.log(Level.INFO, "Retrying video with a software decoder: {0}", message);
+                    forceSoftwareDecoder = true;
+                    restartWithAvailableSink();
+                }
+            });
+        }
+
         void play() {
             started = true;
             run(this::startPlaying);
-            checkGpuRendering();
+            checkVideoOutput();
             if (positionPoll == null) {
                 try {
                     positionPoll = thread.scheduleWithFixedDelay(this::pollPosition,
@@ -578,18 +650,21 @@ public class VidDisplay {
         void pause() {
             started = true;
             run(this::pausePlayback);
-            checkGpuRendering();
+            checkVideoOutput();
         }
 
-        private void checkGpuRendering() {
-            if (!gpu || gpuTimeout != null || output.hasRendered()) return;
-            gpuTimeout = new PauseTransition(Duration.seconds(10));
-            gpuTimeout.setOnFinished(event -> {
-                if (player == this && output.hasVisibleView() && !output.hasRendered()) {
-                    gpuDecodeFailed(new IllegalStateException("GPU video output did not render a frame"));
+        private void checkVideoOutput() {
+            if (softwareOnly || videoTimeout != null) return;
+            videoTimeout = new PauseTransition(Duration.seconds(10));
+            videoTimeout.setOnFinished(event -> {
+                if (player != this) return;
+                if (gpu && output.hasVisibleView() && !output.hasRendered()) {
+                    gpuDecodeFailed("GPU video output did not render a frame");
+                } else if (!gpu && triedHardwareDecoder && !receivedImage) {
+                    decoderFailed("Hardware decoder did not deliver a frame to the image sink");
                 }
             });
-            gpuTimeout.play();
+            videoTimeout.play();
         }
 
         void setVolume(double volume) {
@@ -815,7 +890,7 @@ public class VidDisplay {
          */
         void release() {
             released = true;
-            if (gpuTimeout != null) gpuTimeout.stop();
+            if (videoTimeout != null) videoTimeout.stop();
             if (positionPoll != null) {
                 positionPoll.cancel(false);
             }

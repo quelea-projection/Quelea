@@ -13,6 +13,11 @@ import javafx.scene.layout.Background;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import com.sun.jna.Pointer;
+import org.freedesktop.gstreamer.elements.PlayBin;
+import org.freedesktop.gstreamer.elements.PlayFlags;
+import org.freedesktop.gstreamer.glib.Natives;
+import org.freedesktop.gstreamer.message.MessageType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.quelea.testutil.VideoTestSupport;
@@ -28,11 +33,13 @@ import org.quelea.windows.multimedia.MultimediaPanel;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.lang.reflect.Constructor;
+import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -40,17 +47,25 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** Exercises the same VidDisplay and view API used by video items. */
 public class GpuVideoPlaybackTest {
     private static Boolean gpuH264Available;
+    private interface GstErrors extends com.sun.jna.Library {
+        int gst_stream_error_quark();
+        void gst_element_message_full(Pointer element, int type, int domain, int code, Pointer text, Pointer debug,
+                                      String file, String function, int line);
+    }
     @Test
     public void unsupportedCodecFallsBackAndNextVideoCanUseGpu(@TempDir Path directory) throws Exception {
         VideoTestSupport.assumeVideoAvailable();
         assumeGpuH264Decoder();
         assumeTrue(org.freedesktop.gstreamer.Registry.get().lookupFeature("theoraenc") != null
+                && org.freedesktop.gstreamer.Registry.get().lookupFeature("vorbisenc") != null
                 && org.freedesktop.gstreamer.Registry.get().lookupFeature("oggmux") != null);
         Path video = directory.resolve("software-only.ogv");
-        generateVideo(video, "blue", "theoraenc ! oggmux");
+        generateVideo(video, "blue", "theoraenc ! queue ! mux. "
+                + "audiotestsrc wave=silence num-buffers=150 samplesperbuffer=1600 "
+                + "! audio/x-raw,rate=48000 ! vorbisenc ! queue ! mux. oggmux name=mux");
         long mark = VidDisplay.nativePipelineMark();
         int outputs = GpuVideoOutput.activeOutputs();
-        VidDisplay display = VideoTestSupport.onFx(() -> new VidDisplay(false));
+        VidDisplay display = VideoTestSupport.onFx(() -> new VidDisplay(true));
         Stage[] secondStage = new Stage[1];
         Stage stage = VideoTestSupport.onFx(() -> {
             Stage window = new Stage();
@@ -62,8 +77,8 @@ public class GpuVideoPlaybackTest {
         });
         try {
             assertTrue(VideoTestSupport.waitFor(() -> !display.isGpuActive()
-                    && display.imageProperty().get().getWidth() > 1 && showsBlue(stage), 20000),
-                    "Unsupported GPU decoding must fall back to the image sink");
+                    && display.imageProperty().get().getWidth() > 1 && showsBlue(stage), 8000),
+                    "A playable audio track must not mask an unsupported video track");
             VideoTestSupport.onFx(() -> {
                 secondStage[0] = new Stage();
                 secondStage[0].setScene(new Scene(new StackPane(display.createVideoView()), 320, 180));
@@ -339,7 +354,7 @@ public class GpuVideoPlaybackTest {
     public void unavailableGpuUsesImageSink() throws Exception {
         VideoTestSupport.assumeVideoAvailable();
         long mark = VidDisplay.nativePipelineMark();
-        VidDisplay display = VideoTestSupport.onFx(() -> new VidDisplay(false, failure -> {
+        VidDisplay display = VideoTestSupport.onFx(() -> new VidDisplay(true, failure -> {
             throw new UnsupportedOperationException("simulated unsupported GPU");
         }));
         Stage stage = VideoTestSupport.onFx(() -> {
@@ -353,6 +368,25 @@ public class GpuVideoPlaybackTest {
         try {
             assertTrue(VideoTestSupport.waitFor(() -> !display.isGpuActive()
                     && display.imageProperty().get().getWidth() > 1 && showsBlue(stage), 20000));
+            // Some systems decode into the image sink in hardware. If that
+            // decoder subsequently fails, the last attempt must use software.
+            PlayBin initial = playBin(currentPlayer(display));
+            boolean hardware = initial.getElementsRecursive().stream().map(element -> element.getFactory())
+                    .anyMatch(factory -> factory != null && GpuVideoRoute.isVideoDecoder(factory)
+                            && factory.getKlass().contains("Hardware"));
+            if (hardware) {
+                AtomicInteger frames = new AtomicInteger();
+                VideoTestSupport.onFx(() -> display.setOnFrame(frames::incrementAndGet));
+                GstErrors errors = GpuVideoOutput.load("gstreamer", GstErrors.class);
+                errors.gst_element_message_full(Natives.getRawPointer(initial), MessageType.ERROR.intValue(),
+                        errors.gst_stream_error_quark(), 7 /* GST_STREAM_ERROR_DECODE */, null, null,
+                        "GpuVideoPlaybackTest", "unavailableGpuUsesImageSink", 0);
+                assertTrue(VideoTestSupport.waitFor(() -> display.imageProperty().get().getWidth() > 1
+                        && frames.get() > 2 && showsBlue(stage) && VidDisplay.nativePipelineMark() > mark + 1, 10000));
+                PlayBin replacement = playBin(currentPlayer(display));
+                assertTrue(replacement.getFlags().contains(PlayFlags.FORCE_SW_DECODERS));
+                assertTrue(replacement.getCurrentAudio() >= 0);
+            }
         } finally {
             VideoTestSupport.onFx(() -> {
                 display.dispose();
@@ -583,6 +617,61 @@ public class GpuVideoPlaybackTest {
     }
 
     @Test
+    public void suppliedVideoPlaysThroughFallbackWithAudio() throws Exception {
+        String path = System.getProperty("quelea.test.fallbackVideo");
+        assumeTrue(path != null);
+        VideoTestSupport.assumeVideoAvailable();
+        File video = new File(path);
+        assertTrue(video.isFile());
+        long mark = VidDisplay.nativePipelineMark();
+        VidDisplay display = VideoTestSupport.onFx(() -> new VidDisplay(true));
+        CompletableFuture<Void> finished = new CompletableFuture<>();
+        AtomicInteger frames = new AtomicInteger();
+        Stage stage = VideoTestSupport.onFx(() -> {
+            Stage window = new Stage();
+            window.setScene(new Scene(new StackPane(display.createVideoView()), 320, 180));
+            window.show();
+            display.setURI(video.toURI());
+            display.setOnFrame(frames::incrementAndGet);
+            display.setOnFinished(() -> finished.complete(null));
+            display.play();
+            return window;
+        });
+        try {
+            AtomicReference<int[]> first = new AtomicReference<>();
+            assertTrue(VideoTestSupport.waitFor(() -> {
+                if (display.isGpuActive() || display.imageProperty().get().getWidth() <= 1) return false;
+                Image image = stage.getScene().snapshot(null);
+                int[] pixels = new int[32 * 18];
+                for (int i = 0; i < pixels.length; i++) {
+                    pixels[i] = image.getPixelReader().getArgb((i % 32) * 10, (i / 32) * 10);
+                }
+                if (Arrays.stream(pixels).allMatch(pixel -> pixel == pixels[0])) return false;
+                int[] previous = first.getAndSet(pixels);
+                return previous != null && !Arrays.equals(pixels, previous);
+            }, 9000), "The image fallback should show moving video while the audio track plays");
+            PlayBin bin = playBin(currentPlayer(display));
+            assertTrue(bin.getCurrentAudio() >= 0);
+            assertNotNull(bin.getAudioPad(bin.getCurrentAudio()).getCurrentCaps());
+            var decoder = bin.getElementsRecursive().stream().map(element -> element.getFactory())
+                    .filter(factory -> factory != null && GpuVideoRoute.isVideoDecoder(factory)).findFirst().orElseThrow();
+            assertFalse(decoder.getKlass().contains("Hardware"));
+            int initialFrames = frames.get();
+            long duration = bin.queryDuration(TimeUnit.SECONDS);
+            finished.get(duration + 20, TimeUnit.SECONDS);
+            assertTrue(frames.get() > initialFrames + 2);
+            System.out.println(video.getName() + " played to EOS with " + decoder.getName()
+                    + ", " + frames.get() + " JavaFX frames");
+        } finally {
+            VideoTestSupport.onFx(() -> {
+                display.dispose();
+                stage.close();
+            });
+            assertTrue(VideoTestSupport.waitForNativePipelines(mark, 20000));
+        }
+    }
+
+    @Test
     public void suppliedVideoPlaysThroughGpu() throws Exception {
         String path = System.getProperty("gpu.experiment.video");
         assumeTrue(path != null);
@@ -602,12 +691,8 @@ public class GpuVideoPlaybackTest {
         });
         try {
             assertTrue(VideoTestSupport.waitFor(() -> display.isGpuActive() && display.gpuHasRendered(), 30000));
-            var playerField = VidDisplay.class.getDeclaredField("player");
-            playerField.setAccessible(true);
-            Object player = playerField.get(display);
-            var binField = player.getClass().getDeclaredField("playBin");
-            binField.setAccessible(true);
-            var bin = (org.freedesktop.gstreamer.elements.PlayBin) binField.get(player);
+            Object player = currentPlayer(display);
+            var bin = playBin(player);
             var decoder = bin.getElementsRecursive().stream()
                     .filter(element -> element.getFactory() != null && element.getFactory().getKlass() != null
                             && element.getFactory().getKlass().contains("Decoder")
@@ -647,6 +732,18 @@ public class GpuVideoPlaybackTest {
             assertTrue(VideoTestSupport.waitForNativePipelines(mark, 20000));
             assertTrue(VideoTestSupport.waitFor(() -> GpuVideoOutput.activeOutputs() == outputs, 10000));
         }
+    }
+
+    private static Object currentPlayer(VidDisplay display) throws ReflectiveOperationException {
+        var playerField = VidDisplay.class.getDeclaredField("player");
+        playerField.setAccessible(true);
+        return playerField.get(display);
+    }
+
+    private static PlayBin playBin(Object player) throws ReflectiveOperationException {
+        var binField = player.getClass().getDeclaredField("playBin");
+        binField.setAccessible(true);
+        return (PlayBin) binField.get(player);
     }
 
     private boolean showsBlue(Stage stage) {
