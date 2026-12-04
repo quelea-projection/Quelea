@@ -310,7 +310,7 @@ public abstract class WordDrawer extends DisplayableDrawer {
             ImageView imgBackground = (ImageView) getCanvas().getCanvasBackground();
             imgBackground.setFitHeight(getCanvas().getHeight());
             imgBackground.setFitWidth(getCanvas().getWidth());
-        } else if (getCanvas().getCanvasBackground() != null) {
+        } else if (getCanvas().getCanvasBackground() != null && !getCanvas().getCanvasBackground().isResizable()) {
             LOGGER.log(Level.WARNING, "BUG: Unrecognised image background - " + getCanvas().getCanvasBackground().getClass(), new RuntimeException("DEBUG EXCEPTION"));
         }
     }
