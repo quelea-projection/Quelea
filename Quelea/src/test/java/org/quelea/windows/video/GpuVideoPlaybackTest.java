@@ -3,6 +3,7 @@ package org.quelea.windows.video;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.geometry.Bounds;
+import javafx.geometry.BoundingBox;
 import com.sun.javafx.scene.SceneHelper;
 import javafx.scene.control.Button;
 import javafx.scene.image.Image;
@@ -21,8 +22,13 @@ import org.freedesktop.gstreamer.message.MessageType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.quelea.testutil.VideoTestSupport;
+import org.quelea.data.ThemeDTO;
+import org.quelea.data.VideoBackground;
+import org.quelea.data.displayable.SongDisplayable;
 import org.quelea.data.displayable.VideoDisplayable;
+import org.quelea.windows.lyrics.LyricDrawer;
 import org.quelea.windows.main.DisplayCanvas;
+import org.quelea.windows.main.DisplayStage;
 import org.quelea.windows.main.LivePanel;
 import org.quelea.windows.main.MainPanel;
 import org.quelea.windows.main.MainWindow;
@@ -438,6 +444,121 @@ public class GpuVideoPlaybackTest {
             assertTrue(VideoTestSupport.waitForNativePipelines(mark, 20000));
             assertTrue(VideoTestSupport.waitFor(() -> GpuVideoOutput.activeOutputs() == outputs, 10000));
         }
+    }
+
+    @Test
+    public void songBackgroundSharesGpuPlaybackAndFallbackWithProjector() throws Exception {
+        VideoTestSupport.assumeVideoAvailable();
+        assumeGpuH264Decoder();
+        // The aspect-ratio checks use a 16:9 background on square canvases.
+        String path = System.getProperty("quelea.test.songWidescreenVideo", VideoTestSupport.TEST_VIDEO.getAbsolutePath());
+        ThemeDTO fitted = songTheme(path, false);
+        ThemeDTO stretched = songTheme(path, true);
+        SongDisplayable song = new SongDisplayable.Builder("Video background", "Author")
+                .lyrics("Verse 1\nFirst verse\n\nVerse 2\nSecond verse").get();
+        LyricDrawer drawer = new LyricDrawer();
+        long mark = VidDisplay.nativePipelineMark();
+        int outputs = GpuVideoOutput.activeOutputs();
+        DisplayStage previous = QueleaApp.get().getProjectionWindow();
+        Stage[] windows = VideoTestSupport.onFx(() -> {
+            DisplayStage projector = new DisplayStage(new BoundingBox(40, 40, 320, 320), false);
+            QueleaApp.get().setProjectionWindow(projector);
+            Stage preview = new Stage();
+            preview.setScene(new Scene(new DisplayCanvas(false, null, DisplayCanvas.Priority.LOW), 320, 320));
+            preview.show();
+            projector.show();
+            return new Stage[]{preview, projector};
+        });
+        try {
+            DisplayCanvas[] canvases = {(DisplayCanvas) windows[0].getScene().getRoot(), ((DisplayStage) windows[1]).getCanvas()};
+            VideoTestSupport.onFx(() -> {
+                for (DisplayCanvas canvas : canvases) {
+                    drawer.setCanvas(canvas);
+                    drawer.setTheme(fitted);
+                    drawer.setText(song, 0);
+                }
+            });
+            var field = LyricDrawer.class.getDeclaredField("vidDisplay");
+            field.setAccessible(true);
+            VidDisplay display = (VidDisplay) field.get(drawer);
+            assertTrue(VideoTestSupport.waitFor(() -> display.isGpuActive() && display.gpuHasRendered()
+                    && songVisible(windows[0], false) && songVisible(windows[1], false), 20000));
+            assertEquals(1, VideoTestSupport.nativePipelines(mark));
+            assertTrue(display.isLoop());
+            PlayBin original = playBin(currentPlayer(display));
+            assertFalse(original.getFlags().contains(PlayFlags.AUDIO));
+            long duration = original.queryDuration(TimeUnit.MILLISECONDS);
+            assertTrue(duration > 1500);
+            AtomicReference<Double> position = new AtomicReference<>(0.0);
+            VideoTestSupport.onFx(() -> {
+                display.setOnPosChanged(position::set);
+                display.seek(1.0 - 1500.0 / duration);
+            });
+            assertTrue(VideoTestSupport.waitFor(() -> position.get() > 0.75, 10000));
+            assertTrue(VideoTestSupport.waitFor(() -> position.get() < 0.25 && songVisible(windows[1], false), 15000),
+                    "The silent background should loop back to the beginning on the projector");
+            VideoTestSupport.onFx(() -> {
+                for (DisplayCanvas canvas : canvases) {
+                    Node view = canvas.getCanvasBackground();
+                    drawer.setCanvas(canvas);
+                    drawer.setTheme(stretched);
+                    drawer.setText(song, 1);
+                    assertSame(view, canvas.getCanvasBackground());
+                }
+            });
+            assertTrue(VideoTestSupport.waitFor(() -> songVisible(windows[0], true) && songVisible(windows[1], true), 15000));
+            assertSame(original, playBin(currentPlayer(display)), "Changing verse or stretch should keep playback running");
+            String fallback = System.getProperty("quelea.test.fallbackVideo");
+            VideoTestSupport.onFx(() -> {
+                if (fallback == null) {
+                    display.gpuFailed(new IllegalStateException("Test song background fallback"));
+                } else {
+                    ThemeDTO theme = songTheme(fallback, true);
+                    for (DisplayCanvas canvas : canvases) {
+                        drawer.setCanvas(canvas);
+                        drawer.setTheme(theme);
+                    }
+                }
+            });
+            assertTrue(VideoTestSupport.waitFor(() -> !display.isGpuActive() && display.imageProperty().get().getWidth() > 1
+                    && songVisible(windows[0], true) && songVisible(windows[1], true), 20000));
+        } finally {
+            VideoTestSupport.onFx(() -> {
+                drawer.setPlayVideo(false);
+                for (Stage window : windows) window.close();
+                QueleaApp.get().setProjectionWindow(previous);
+            });
+            assertTrue(VideoTestSupport.waitForNativePipelines(mark, 20000));
+            assertTrue(VideoTestSupport.waitFor(() -> GpuVideoOutput.activeOutputs() == outputs, 10000));
+        }
+    }
+
+    private static ThemeDTO songTheme(String path, boolean stretch) {
+        ThemeDTO d = ThemeDTO.DEFAULT_THEME;
+        return new ThemeDTO(d.getSerializableFont(), Color.LIME, d.getTranslateSerializableFont(), d.getTranslateFontPaint(),
+                new VideoBackground(path, stretch), d.getShadow(), false, false, false, false, -1, 0);
+    }
+
+    // The test windows are square and the fixture is widescreen. A fitted
+    // frame leaves a black band above the green lyrics. Stretching fills it.
+    private static boolean songVisible(Stage stage, boolean stretched) {
+        Image image = stage.getScene().snapshot(null);
+        int width = (int) image.getWidth();
+        int height = (int) image.getHeight();
+        int text = 0;
+        int video = 0;
+        int top = 0;
+        for (int y = 2; y < height; y += 3) {
+            for (int x = 2; x < width; x += 3) {
+                Color pixel = image.getPixelReader().getColor(x, y);
+                if (pixel.getGreen() > 0.9 && pixel.getRed() < 0.1 && pixel.getBlue() < 0.1) text++;
+                else if (pixel.getRed() > 0.08 || pixel.getBlue() > 0.08) {
+                    video++;
+                    if (y < height / 5) top++;
+                }
+            }
+        }
+        return text > 5 && video > 100 && (stretched ? top > 20 : top == 0);
     }
 
     @Test

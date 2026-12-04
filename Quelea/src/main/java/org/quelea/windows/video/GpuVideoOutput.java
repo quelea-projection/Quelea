@@ -107,6 +107,7 @@ final class GpuVideoOutput {
     private final AtomicBoolean failed = new AtomicBoolean();
     private final AtomicLong renderedGeneration = new AtomicLong(-1);
     private final Object frameLock = new Object();
+    private volatile boolean preserveRatio = true;
     private final List<View> views = new ArrayList<>();
     private final AtomicLong firstFrameGeneration = new AtomicLong(-1);
     private Sample frame;
@@ -240,6 +241,10 @@ final class GpuVideoOutput {
         return ACTIVE_OUTPUTS.get();
     }
 
+    void setPreserveRatio(boolean preserve) {
+        preserveRatio = preserve;
+    }
+
     Node createView() {
         GLCanvas.Builder.ContextDescription shared;
         GLContext eglView = null;
@@ -338,9 +343,13 @@ final class GpuVideoOutput {
                     }
                     int outputWidth = canvas.getScaledWidth();
                     int outputHeight = canvas.getScaledHeight();
-                    double scale = Math.min((double) outputWidth / width, (double) outputHeight / height);
-                    int fittedWidth = (int) Math.round(width * scale);
-                    int fittedHeight = (int) Math.round(height * scale);
+                    int fittedWidth = outputWidth;
+                    int fittedHeight = outputHeight;
+                    if (preserveRatio) {
+                        double scale = Math.min((double) outputWidth / width, (double) outputHeight / height);
+                        fittedWidth = (int) Math.round(width * scale);
+                        fittedHeight = (int) Math.round(height * scale);
+                    }
                     int x = (outputWidth - fittedWidth) / 2;
                     int y = (outputHeight - fittedHeight) / 2;
                     glClearColor(0, 0, 0, 0);

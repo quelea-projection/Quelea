@@ -127,6 +127,7 @@ public class VidDisplay {
     private int gpuRouteIndex;
     private boolean forceSoftwareDecoder;
     private final BooleanProperty gpuActive = new SimpleBooleanProperty(false);
+    private final BooleanProperty preserveRatio = new SimpleBooleanProperty(true);
     private boolean requestedPlaying;
     private final AtomicInteger gpuPipelines = new AtomicInteger();
 
@@ -213,12 +214,12 @@ public class VidDisplay {
     }
 
     /**
-     * Create a view for a video item. Multiple views share one player.
+     * Create a video view. Multiple views share one player.
      * Falls back to an ImageView when GPU rendering is unavailable.
      */
     public Node createVideoView() {
         ImageView fallback = new ImageView();
-        fallback.setPreserveRatio(true);
+        fallback.preserveRatioProperty().bind(preserveRatio);
         fallback.imageProperty().bind(imageProperty());
         StackPane box = new StackPane(fallback);
         // The video is display-only and must be allowed to shrink with its
@@ -231,6 +232,7 @@ public class VidDisplay {
             try {
                 if (gpuOutput == null) {
                     gpuOutput = gpuFactory.apply(this::gpuFailed);
+                    gpuOutput.setPreserveRatio(preserveRatio.get());
                 }
                 Node gpuView = gpuOutput.createView();
                 gpuView.visibleProperty().bind(gpuActive);
@@ -242,6 +244,12 @@ public class VidDisplay {
             }
         }
         return box;
+    }
+
+    /** Fit the video to each view, or stretch it to fill the view when false. */
+    public void setPreserveRatio(boolean preserve) {
+        preserveRatio.set(preserve);
+        if (gpuOutput != null) gpuOutput.setPreserveRatio(preserve);
     }
 
     void gpuFailed(Throwable ex) {
