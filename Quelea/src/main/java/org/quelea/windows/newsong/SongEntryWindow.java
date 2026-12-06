@@ -230,6 +230,12 @@ public class SongEntryWindow extends Stage {
                 Utils.updateSongInBackground(localSong, true, false);
             }
             if (addToSchedCBox.isSelected()) {
+                if (QueleaProperties.get().getUseDefaultTranslation()) {
+                    String defaultTranslation = QueleaProperties.get().getDefaultTranslationName();
+                    if (defaultTranslation != null && !defaultTranslation.trim().isEmpty()) {
+                        localSong.setCurrentTranslationLyrics(defaultTranslation);
+                    }
+                }
                 QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel().getScheduleList().add(localSong);
             }
             QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().refresh();
