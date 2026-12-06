@@ -5,6 +5,7 @@ import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.quelea.testutil.VideoTestSupport.activePipelines;
 import static org.quelea.testutil.VideoTestSupport.assumeVideoAvailable;
@@ -41,6 +43,7 @@ public class LyricDrawerVideoTest {
 
     private DisplayCanvas canvas;
     private LyricDrawer drawer;
+    private Stage window;
     private int baseline;
 
     @BeforeEach
@@ -49,7 +52,9 @@ public class LyricDrawerVideoTest {
         baseline = activePipelines();
         onFx(() -> {
             canvas = new DisplayCanvas(false, null, DisplayCanvas.Priority.LOW);
-            new Scene(new StackPane(canvas), 320, 180);
+            window = new Stage();
+            window.setScene(new Scene(new StackPane(canvas), 320, 180));
+            window.show();
             drawer = new LyricDrawer();
             drawer.setCanvas(canvas);
         });
@@ -59,7 +64,10 @@ public class LyricDrawerVideoTest {
     public void tearDown() throws Exception {
         if (drawer != null) {
             // Leave no player running for the next test.
-            onFx(() -> drawer.setPlayVideo(false));
+            onFx(() -> {
+                drawer.setPlayVideo(false);
+                window.close();
+            });
         }
     }
 
@@ -76,7 +84,7 @@ public class LyricDrawerVideoTest {
     }
 
     @Test
-    @DisplayName("Switching between three video themes keeps current and retired images renderable")
+    @DisplayName("Switching between three video themes reuses the view and renders each video")
     public void switchingBetweenVideoThemes(@TempDir Path videos) throws Exception {
         ThemeDTO[] themes = new ThemeDTO[3];
         ThemeDTO defaults = ThemeDTO.DEFAULT_THEME;
@@ -90,22 +98,14 @@ public class LyricDrawerVideoTest {
                     false, false, false, false, -1, 0);
         }
         try {
+            onFx(() -> drawer.setTheme(themes[0]));
+            Node view = onFx(canvas::getCanvasBackground);
             for (int i = 0; i < 30; i++) {
-                Image previous = i == 0 ? null : onFx(this::backgroundImage);
                 ThemeDTO next = themes[i % themes.length];
                 onFx(() -> drawer.setTheme(next));
-                assertTrue(waitFor(() -> backgroundImage() != null && backgroundImage().getWidth() > 1, 10_000),
+                assertSame(view, onFx(canvas::getCanvasBackground));
+                assertTrue(waitFor(() -> hasColour(view.snapshot(null, null)), 10_000),
                         "The selected theme should produce a video frame");
-                onFx(() -> {
-                    assertTrue(hasColour(new ImageView(backgroundImage()).snapshot(null, null)),
-                            "The current background should render video pixels");
-                    if (previous != null) {
-                        // The render thread may still hold the old image after
-                        // stopping its video. Upload it after the switch as well.
-                        assertTrue(hasColour(new ImageView(previous).snapshot(null, null)),
-                                "The retired background should still render video pixels");
-                    }
-                });
                 assertEquals(baseline + 1, activePipelines());
             }
         } finally {

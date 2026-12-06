@@ -22,7 +22,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
 
@@ -59,6 +61,7 @@ import org.quelea.services.utils.LineTypeChecker.Type;
 import org.quelea.services.utils.LyricLine;
 import org.quelea.services.utils.QueleaProperties;
 import org.quelea.services.utils.Utils;
+import org.quelea.windows.main.DisplayCanvas;
 import org.quelea.windows.main.DisplayStage;
 import org.quelea.windows.main.QueleaApp;
 import org.quelea.windows.main.WordDrawer;
@@ -94,6 +97,7 @@ public class LyricDrawer extends WordDrawer {
      * drawers that never show a video don't hold a GStreamer pipeline.
      */
     private VidDisplay vidDisplay;
+    private final Map<DisplayCanvas, Node> videoViews = new IdentityHashMap<>();
     private boolean playVideo = true;
 
     public LyricDrawer() {
@@ -436,6 +440,45 @@ public class LyricDrawer extends WordDrawer {
             theme = ThemeDTO.DEFAULT_THEME;
         }
         this.theme = theme;
+        Node background;
+        if (playVideo && theme.getBackground() instanceof VideoBackground video) {
+            background = playingBackground(video);
+        } else {
+            stopVideo();
+            background = staticBackground(theme);
+        }
+        DisplayCanvas canvas = getCanvas();
+        Node previous = canvas.getCanvasBackground();
+        if (previous != background) {
+            canvas.getChildren().remove(previous);
+            canvas.setCanvasBackground(background);
+        }
+        if (!canvas.getChildren().contains(background)) canvas.getChildren().add(0, background);
+        canvas.setOpacity(1);
+    }
+
+    private Node playingBackground(VideoBackground video) {
+        if (vidDisplay == null) {
+            vidDisplay = new VidDisplay(false);
+            vidDisplay.setLoop(true);
+        }
+        vidDisplay.setPreserveRatio(!video.getStretch());
+        // Select the sink before starting playback. Each canvas presents the
+        // same decoded frame and keeps its view when the verse or theme changes.
+        Node view = videoViews.computeIfAbsent(getCanvas(), canvas -> {
+            Node videoView = vidDisplay.createVideoView();
+            videoView.setStyle("-fx-background-color: black;");
+            return videoView;
+        });
+        var uri = video.getVideoFile().toURI();
+        if (!Objects.equals(vidDisplay.getUri(), uri)) {
+            vidDisplay.setURI(uri);
+            vidDisplay.play();
+        }
+        return view;
+    }
+
+    private ImageView staticBackground(ThemeDTO theme) {
         Image image = null;
         final ImageView newImageView = getCanvas().getNewImageView();
         if (theme.getBackground() instanceof ImageBackground) {
@@ -443,63 +486,22 @@ public class LyricDrawer extends WordDrawer {
         } else if (theme.getBackground() instanceof ColourBackground) {
             Color color = ((ColourBackground) theme.getBackground()).getColour();
             image = Utils.getImageFromColour(color);
-        } else if (theme.getBackground() instanceof VideoBackground) {
-            if (playVideo) {
-                var uri = ((VideoBackground) theme.getBackground()).getVideoFile().toURI();
-                if (vidDisplay == null) {
-                    // Video only: a background is never meant to be heard, the
-                    // same background plays in several previews at once, and
-                    // every audio output that starts or stops (including at
-                    // each loop) risks a CoreAudio deadlock on macOS.
-                    vidDisplay = new VidDisplay(false);
-                    vidDisplay.setLoop(true);
-                }
-                if (!Objects.equals(vidDisplay.getUri(), uri)) {
-                    vidDisplay.stop();
-                    vidDisplay.setURI(uri);
-                    vidDisplay.play();
-                }
-                newImageView.imageProperty().bind(vidDisplay.imageProperty());
-            } else {
-                // Not on screen: show a still frame instead of decoding the video.
-                File videoFile = ((VideoBackground) theme.getBackground()).getVideoFile();
-                image = VideoStills.getCached(videoFile);
-                if (image == null) {
-                    VideoStills.load(videoFile).thenAccept(still -> still.ifPresent(img -> {
-                        if (!newImageView.imageProperty().isBound()) {
-                            newImageView.setImage(img);
-                        }
-                    }));
-                }
+        } else if (theme.getBackground() instanceof VideoBackground video) {
+            File videoFile = video.getVideoFile();
+            newImageView.setPreserveRatio(!video.getStretch());
+            image = VideoStills.getCached(videoFile);
+            if (image == null) {
+                VideoStills.load(videoFile).thenAccept(still -> still.ifPresent(newImageView::setImage));
             }
-
         } else {
             LOGGER.log(Level.SEVERE, "Bug: Unhandled theme background case, trying to use default background: " + theme.getBackground(), new RuntimeException("DEBUG EXCEPTION FOR STACK TRACE"));
             image = Utils.getImageFromColour(ThemeDTO.DEFAULT_BACKGROUND.getColour());
         }
 
-        if (!(theme.getBackground() instanceof VideoBackground)) {
-            stopVideo();
-        }
-
-        Node newBackground;
-        newImageView.setFitHeight(getCanvas().getHeight());
-        newImageView.setFitWidth(getCanvas().getWidth());
         if (image != null) {
             newImageView.setImage(image);
         }
-
-        getCanvas().getChildren().add(newImageView);
-        newBackground = newImageView;
-        Node oldBackground = getCanvas().getCanvasBackground();
-        if (oldBackground instanceof ImageView) {
-            // Detach the old background from any video frame property so it
-            // stops being updated (and referenced) by the video sink.
-            ((ImageView) oldBackground).imageProperty().unbind();
-        }
-        getCanvas().getChildren().remove(oldBackground);
-        getCanvas().setOpacity(1);
-        getCanvas().setCanvasBackground(newBackground);
+        return newImageView;
     }
 
     /**
@@ -537,6 +539,7 @@ public class LyricDrawer extends WordDrawer {
         if (vidDisplay != null) {
             vidDisplay.dispose();
             vidDisplay = null;
+            videoViews.clear();
         }
     }
 
@@ -804,19 +807,8 @@ public class LyricDrawer extends WordDrawer {
     }
 
     @Override
-    public void draw(Displayable displayable) {
-        draw(displayable, -1);
-    }
-
     public void draw(Displayable displayable, double fontSize) {
-        drawText(fontSize, displayable instanceof BiblePassage);
-        if (getCanvas().getCanvasBackground() instanceof ImageView) {
-            ImageView imgBackground = (ImageView) getCanvas().getCanvasBackground();
-            imgBackground.setFitHeight(getCanvas().getHeight());
-            imgBackground.setFitWidth(getCanvas().getWidth());
-        } else if (getCanvas().getCanvasBackground() != null) {
-            LOGGER.log(Level.WARNING, "BUG: Unrecognised image background - " + getCanvas().getCanvasBackground().getClass(), new RuntimeException("DEBUG EXCEPTION"));
-        }
+        super.draw(displayable, fontSize);
     }
 
     @Override
