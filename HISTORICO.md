@@ -52,3 +52,39 @@
     -PpitTargetClasses=org.quelea.services.importexport.PlainTextParser \
     -PpitTargetTests=org.quelea.services.importexport.PlainTextParserTest
   ```
+
+## 07/12/2026 — Fase 6: Testes de Integração — `PlainTextParser`
+
+- Criado `Quelea/src/integrationTest/java/org/quelea/services/importexport/PlainTextParserIntegrationTest.java` com **7 testes de integração reais (sem Mockito)**:
+  1. Detecção real de encoding UTF-8 via `Utils.getEncoding` + `juniversalchardet` preservando acentos.
+  2. Extração de arquivo `.zip` real via `Utils.extractZip` + importação de `.txt` ignorando outros formatos.
+  3. Classificação de cifras e seções integrando `PlainTextParser`, `LineTypeChecker` e `SongDisplayable`/`TextSection`.
+  4. Transposição das cifras geradas pelo parser via `ChordLineTransposer` e `ChordTransposer`.
+  5. Round-trip XML completo (`SongDisplayable.getXML()` → `SongDisplayable.parseXML(...)`).
+  6. Persistência e recarga de agenda `.qsch` em disco (`Schedule.writeToFile()` → `Schedule.fromFile(...)`).
+  7. Importação em lote de diretório real ignorando subpastas aninhadas e arquivos não-`.txt`.
+- **Resultados:** **17/17** aprovados na suíte completa (`7` em `PlainTextParserIntegrationTest` + `10` em `TesteIntegracaoWordDrawer`).
+- **Comandos para executar (a partir de `Quelea/`):**
+  ```bash
+  # Suíte completa de integração
+  ./gradlew -x dependencyUpdates integrationTest
+
+  # Somente os testes de integração de PlainTextParser
+  ./gradlew -x dependencyUpdates integrationTest --tests '*PlainTextParserIntegrationTest'
+  ```
+
+## 07/12/2026 — Fase 7: Testes de Sistema (E2E Desktop com TestFX) e RNF de Desempenho
+
+- Criado `Quelea/src/systemTest/java/org/quelea/services/importexport/PlainTextImportSystemTest.java` utilizando **TestFX `4.0.18`** (`ApplicationExtension` + `FxRobot`) em substituição ao Selenium (aplicação desktop JavaFX 25), com banco HSQLDB e preferências isolados em `@TempDir`:
+  1. **E2E Desktop Funcional (`7,85 s`):** abre `MainWindow` e `PlainTextSongsImportDialog` reais, clica em **Import**, executa `PlainTextParser`, valida exibição em `SelectImportedSongsDialog`, marca **Check/Uncheck all**, clica em **Add**, confirma gravação no `SongManager` (HSQLDB/Lucene) e atualização ao vivo da `ListView` da biblioteca na janela principal.
+  2. **E2E Cancelamento (`0,88 s`):** clica em **Cancel** via `FxRobot`, fecha o diálogo e confirma banco inalterado.
+  3. **RNF Desempenho (`351 ms`):** importação em lote de **100 músicas `.txt`** com metadados e cifras via `PlainTextParser` abaixo da meta normativa (`< 2000 ms`).
+- **Resultados:** **3/3** aprovados (0 falhas).
+- **Comandos para executar (a partir de `Quelea/`):**
+  ```bash
+  # Suíte completa de testes de sistema (requer sessão gráfica ou xvfb-run no Linux)
+  ./gradlew -x dependencyUpdates systemTest
+
+  # Somente PlainTextImportSystemTest
+  ./gradlew -x dependencyUpdates systemTest --tests '*PlainTextImportSystemTest'
+  ```
