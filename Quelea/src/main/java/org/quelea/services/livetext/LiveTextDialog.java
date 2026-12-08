@@ -55,6 +55,7 @@ public class LiveTextDialog extends Stage {
      * Create our live text dialog.
      */
     public LiveTextDialog() {
+        Utils.addIconsToStage(this);
 
         initModality(Modality.APPLICATION_MODAL);
         setResizable(false);

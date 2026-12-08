@@ -42,6 +42,7 @@ import javafx.stage.Stage;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.LoggerUtils;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
 import org.quelea.services.utils.Version;
 import org.quelea.utils.DesktopApi;
 
@@ -62,6 +63,7 @@ public class AboutDialog extends Stage {
      * Create a new about dialog.
      */
     public AboutDialog() {
+        Utils.addIconsToStage(this);
         initModality(Modality.APPLICATION_MODAL);
         setResizable(false);
         setTitle(LabelGrabber.INSTANCE.getLabel("help.about.title"));

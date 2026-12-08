@@ -52,6 +52,7 @@ public class InputDialog extends Stage {
      * Create our input dialog.
      */
     private InputDialog() {
+        Utils.addIconsToStage(this);
         initModality(Modality.APPLICATION_MODAL);
         setResizable(false);
         BorderPane mainPane = new BorderPane();

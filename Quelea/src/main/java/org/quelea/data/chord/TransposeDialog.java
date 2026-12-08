@@ -28,6 +28,7 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
 
 import org.quelea.windows.style.StyleManager;
 import javafx.geometry.Insets;
@@ -47,6 +48,7 @@ public class TransposeDialog extends Stage {
      * Create a new transpose dialog.
      */
     public TransposeDialog() {
+        Utils.addIconsToStage(this);
         initModality(Modality.WINDOW_MODAL);
         setTitle(LabelGrabber.INSTANCE.getLabel("transpose.label"));
         

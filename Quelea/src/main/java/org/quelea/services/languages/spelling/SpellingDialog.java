@@ -43,6 +43,7 @@ import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.LineTypeChecker;
 import org.quelea.services.utils.LineTypeChecker.Type;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
 
 import org.quelea.windows.style.StyleManager;
 
@@ -125,6 +126,7 @@ public class SpellingDialog {
             }
         });
         dialogStage = new Stage();
+        Utils.addIconsToStage(dialogStage);
 //        dialogStage.setResizable(false);
         dialogStage.initModality(Modality.APPLICATION_MODAL);
 //        dialogStage.initStyle(StageStyle.UTILITY);

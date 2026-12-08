@@ -45,6 +45,7 @@ import javafx.stage.Stage;
 import org.quelea.data.displayable.SongDisplayable;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
 
 import org.quelea.windows.style.StyleManager;
 import org.quelea.windows.style.QueleaIcon;
@@ -73,6 +74,7 @@ public class SelectSongsDialog extends Stage {
      * checkboxes.
      */
     public SelectSongsDialog(String[] text, String acceptText, String checkboxText) {
+        Utils.addIconsToStage(this);
         initModality(Modality.APPLICATION_MODAL);
         setTitle(LabelGrabber.INSTANCE.getLabel("select.songs.title"));
 

@@ -82,6 +82,7 @@ public class EditThemeScheduleActionHandler implements EventHandler<ActionEvent>
         StyleManager.markPrimaryButton(confirmButton);
         Button cancelButton = new Button(LabelGrabber.INSTANCE.getLabel("cancel.button"), QueleaIcon.CLOSE.create());
         final Stage s = new Stage();
+        Utils.addIconsToStage(s);
         s.initModality(Modality.APPLICATION_MODAL);
         s.initOwner(QueleaApp.get().getMainWindow());
         s.setTitle(LabelGrabber.INSTANCE.getLabel("edit.theme.text"));
