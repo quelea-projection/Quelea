@@ -50,3 +50,6 @@ build/
 .gradle/
 /bin/
 /.local-tools/
+
+# Plano interno do grupo (não versionar)
+PLANO_EXECUCAO.md

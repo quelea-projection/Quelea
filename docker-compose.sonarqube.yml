@@ -1,0 +1,65 @@
+# SonarQube Community Build + PostgreSQL para inspeção local do Quelea (Java 25).
+#
+# Pré-requisito no Linux (antes da primeira execução):
+#   sudo sysctl -w vm.max_map_count=524288
+#   sudo sysctl -w fs.file-max=131072
+#
+# Subir:
+#   docker compose -f docker-compose.sonarqube.yml up -d
+#
+# Acompanhar inicialização até "SonarQube is operational":
+#   docker compose -f docker-compose.sonarqube.yml logs -f sonarqube
+#
+# Pausar preservando os dados (histórico ANTES/DEPOIS):
+#   docker compose -f docker-compose.sonarqube.yml stop
+#
+# Executar análise a partir da pasta Quelea/:
+#   ./gradlew -x dependencyUpdates test jacocoTestReport sonar -Dsonar.token="$SONAR_TOKEN"
+
+services:
+  sonarqube-db:
+    image: postgres:16-alpine
+    container_name: quelea-sonarqube-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SONAR_DB_USER:-sonar}
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:-sonar}
+      POSTGRES_DB: ${SONAR_DB_NAME:-sonar}
+    volumes:
+      - sonarqube_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SONAR_DB_USER:-sonar} -d ${SONAR_DB_NAME:-sonar}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  sonarqube:
+    image: sonarqube:community
+    container_name: quelea-sonarqube
+    restart: unless-stopped
+    depends_on:
+      sonarqube-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9000:9000"
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonarqube-db:5432/${SONAR_DB_NAME:-sonar}
+      SONAR_JDBC_USERNAME: ${SONAR_DB_USER:-sonar}
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:-sonar}
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+      nproc:
+        soft: 4096
+        hard: 4096
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+
+volumes:
+  sonarqube_postgres_data:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:

@@ -7,13 +7,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.quelea.data.displayable.SongDisplayable;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
 import org.quelea.windows.main.StatusPanel;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -22,6 +28,9 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
 
 /**
  * Automated tests for {@link PlainTextParser}.
@@ -125,11 +134,163 @@ class PlainTextParserTest {
 
 
     @Test
-    @DisplayName("Should propagate IOException when the target file does not exist")
-    void should_ThrowIOException_When_FileDoesNotExist(@TempDir Path temporaryFolder) {
+    @DisplayName("Returns an empty list when the target file does not exist (isFile() is false)")
+    void should_ReturnEmptyList_When_FileDoesNotExist(@TempDir Path temporaryFolder) throws IOException {
         File nonExistentFile = temporaryFolder.resolve("NonExistent.txt").toFile();
 
-        assertThrows(IOException.class, () -> parser.getSongs(nonExistentFile, statusPanel));
+        List<SongDisplayable> songs = parser.getSongs(nonExistentFile, statusPanel);
+
+        assertThat(songs).isEmpty();
+        verifyNoInteractions(statusPanel);
+    }
+
+    @Test
+    @DisplayName("Propagates IOException when a mocked .txt file reports isFile()=true but cannot be opened")
+    void should_ThrowIOException_When_MockedTxtFileCannotBeOpened() {
+        File unreadableFile = mock(File.class);
+        when(unreadableFile.isDirectory()).thenReturn(false);
+        when(unreadableFile.isFile()).thenReturn(true);
+        when(unreadableFile.getName()).thenReturn("Missing.txt");
+        when(unreadableFile.getPath()).thenReturn(tempDir.resolve("Missing.txt").toString());
+
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class)) {
+            utilsMock.when(() -> Utils.getEncoding(unreadableFile)).thenReturn("UTF-8");
+
+            assertThrows(FileNotFoundException.class, () -> parser.getSongs(unreadableFile, statusPanel));
+        }
+    }
+
+    @Test
+    @DisplayName("Propagates UnsupportedEncodingException when Utils.getEncoding returns an invalid charset")
+    void should_ThrowIOException_When_DetectedEncodingIsUnsupported() throws IOException {
+        File songFile = writeFile("InvalidEncoding.txt", "Some lyrics");
+
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class)) {
+            utilsMock.when(() -> Utils.getEncoding(songFile)).thenReturn("INVALID-CHARSET-XYZ");
+
+            assertThrows(UnsupportedEncodingException.class, () -> parser.getSongs(songFile, statusPanel));
+        }
+    }
+
+    @Test
+    @DisplayName("Ignores subdirectories and returns empty list when directory has no .txt files")
+    void should_IgnoreSubdirectories_When_DirectoryContainsNestedFolders() throws IOException {
+        File subDir = mock(File.class);
+        when(subDir.isFile()).thenReturn(false);
+
+        File txtFile = writeFile("ValidSong.txt", "Lyrics inside directory");
+
+        File dirMock = mock(File.class);
+        when(dirMock.isDirectory()).thenReturn(true);
+        when(dirMock.listFiles()).thenReturn(new File[]{subDir, txtFile});
+
+        List<SongDisplayable> songs = parser.getSongs(dirMock, statusPanel);
+
+        assertThat(songs).extracting(SongDisplayable::getTitle).containsExactly("ValidSong");
+        verify(subDir, never()).getName();
+        verifyNoInteractions(statusPanel);
+    }
+
+    @Test
+    @DisplayName("Returns empty list when provided an empty mocked directory")
+    void should_ReturnEmptyList_When_DirectoryIsEmpty() throws IOException {
+        File emptyDir = mock(File.class);
+        when(emptyDir.isDirectory()).thenReturn(true);
+        when(emptyDir.listFiles()).thenReturn(new File[0]);
+
+        assertThat(parser.getSongs(emptyDir, statusPanel)).isEmpty();
+    }
+
+    // =========================================================================
+    // Dependency isolation with Mockito (Utils encoding & SongDisplayable)
+    // =========================================================================
+
+    @Test
+    @DisplayName("Uses the charset returned by Utils.getEncoding when reading ISO-8859-1 files")
+    void should_DecodeLyricsUsingMockedEncoding_When_UtilsReturnsIso88591() throws IOException {
+        Path latin1Path = tempDir.resolve("HinoAcentuado.txt");
+        Files.writeString(latin1Path, "Coração e bênção\nAlegria sem fim", StandardCharsets.ISO_8859_1);
+        File latin1File = latin1Path.toFile();
+
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class)) {
+            utilsMock.when(() -> Utils.getEncoding(latin1File)).thenReturn("ISO-8859-1");
+
+            List<SongDisplayable> songs = parser.getSongs(latin1File, statusPanel);
+
+            assertThat(songs).hasSize(1);
+            assertThat(plainLyrics(songs.get(0))).isEqualTo("Coração e bênção\nAlegria sem fim");
+            utilsMock.verify(() -> Utils.getEncoding(latin1File));
+            verifyNoInteractions(statusPanel);
+        }
+    }
+
+    @Test
+    @DisplayName("Delegates all metadata and lyrics calls to SongDisplayable in isolation")
+    void should_DelegateMetadataAndLyricsToMockedSongDisplayable_When_ParsingCompleteSong() throws IOException {
+        File file = writeFile("IgnoredName.txt", """
+                Title: Isolated Title
+                Author: Isolated Author
+                CCLI: 555123
+                Copyright: 2026 Test
+                Year: 2026
+                Publisher: Test Pub
+                Key: D
+                Capo: 3
+                Notes: Acoustic only
+
+                Verse line 1
+                Verse line 2
+                """);
+
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class);
+             MockedConstruction<SongDisplayable> songConstruction = mockConstruction(SongDisplayable.class,
+                     (mockSong, context) -> when(mockSong.getTitle()).thenReturn("Isolated Title"))) {
+            utilsMock.when(() -> Utils.getEncoding(file)).thenReturn("UTF-8");
+
+            List<SongDisplayable> result = parser.getSongs(file, statusPanel);
+
+            assertThat(result).hasSize(1);
+            SongDisplayable createdSong = songConstruction.constructed().get(0);
+            assertThat(result.get(0)).isSameAs(createdSong);
+
+            verify(createdSong).setTitle("Isolated Title");
+            verify(createdSong).setAuthor("Isolated Author");
+            verify(createdSong).setCcli("555123");
+            verify(createdSong).setCopyright("2026 Test");
+            verify(createdSong).setYear("2026");
+            verify(createdSong).setPublisher("Test Pub");
+            verify(createdSong).setKey("D");
+            verify(createdSong).setCapo("3");
+            verify(createdSong).setInfo("Acoustic only");
+            verify(createdSong).setLyrics("Verse line 1\nVerse line 2\n\n");
+            verifyNoInteractions(statusPanel);
+        }
+    }
+
+    @Test
+    @DisplayName("Does not invoke metadata setters when song has only lyrics")
+    void should_NotCallMetadataSetters_When_NoMetadataLinesPresent() throws IOException {
+        File file = writeFile("PlainOnly.txt", "NotMetadata: just lyrics\nSecond line");
+
+        try (MockedStatic<Utils> utilsMock = mockStatic(Utils.class);
+             MockedConstruction<SongDisplayable> songConstruction = mockConstruction(SongDisplayable.class,
+                     (mockSong, context) -> when(mockSong.getTitle()).thenReturn("PlainOnly"))) {
+            utilsMock.when(() -> Utils.getEncoding(file)).thenReturn("UTF-8");
+
+            parser.getSongs(file, statusPanel);
+
+            SongDisplayable createdSong = songConstruction.constructed().get(0);
+            verify(createdSong, never()).setTitle(anyString());
+            verify(createdSong, never()).setAuthor(anyString());
+            verify(createdSong, never()).setCcli(anyString());
+            verify(createdSong, never()).setCopyright(anyString());
+            verify(createdSong, never()).setYear(anyString());
+            verify(createdSong, never()).setPublisher(anyString());
+            verify(createdSong, never()).setKey(anyString());
+            verify(createdSong, never()).setCapo(anyString());
+            verify(createdSong, never()).setInfo(anyString());
+            verify(createdSong).setLyrics("NotMetadata: just lyrics\nSecond line\n\n");
+        }
     }
 
     // =========================================================================
@@ -286,15 +447,23 @@ class PlainTextParserTest {
     // =========================================================================
 
     @Test
-    @DisplayName("Separates lyric sections with a blank line and last section needs no trailing newline")
+    @DisplayName("Keeps single-line first section as lyrics when Title metadata already replaced (Unknown)")
+    void should_KeepFirstSectionAsLyrics_When_TitleMetadataAlreadySetOnDotTxtFile() throws IOException {
+        SongDisplayable song = parseSingleSong(".txt",
+                "Title: Explicit Title\n\nSingle line verse\n\nChorus line");
+
+        assertThat(song.getTitle()).isEqualTo("Explicit Title");
+        assertThat(plainLyrics(song)).isEqualTo("Single line verse\n\nChorus line");
+    }
+
+    @Test
+    @DisplayName("Separates lyric sections cleanly without duplicating previous section lines")
     void should_SeparateSections_When_DividedByBlankLines() throws IOException {
         SongDisplayable song = parseSingleSong("MultiSectionSong.txt",
                 "Verse 1 Line 1\nVerse 1 Line 2\n\nChorus Line 1\nChorus Line 2\n\nVerse 2 Line 1\nVerse 2 Line 2");
 
-        assertThat(plainLyrics(song))
-                .contains("Verse 1 Line 2\n\nChorus Line 1")
-                .contains("Chorus Line 2\n\nVerse 2 Line 1")
-                .contains("Verse 2 Line 2");
+        assertThat(plainLyrics(song)).isEqualTo(
+                "Verse 1 Line 1\nVerse 1 Line 2\n\nChorus Line 1\nChorus Line 2\n\nVerse 2 Line 1\nVerse 2 Line 2");
     }
 
     @Test
@@ -303,11 +472,16 @@ class PlainTextParserTest {
         SongDisplayable song = parseSingleSong("WhitespaceSeparatedSong.txt",
                 "Verse 1 line 1\n\n\n   \n\t  \n\nVerse 2 line 1\n\n\n\n");
 
-        assertThat(plainLyrics(song))
-                .contains("Verse 1 line 1")
-                .contains("Verse 2 line 1")
-                .doesNotContain("   ")
-                .doesNotContain("\t");
+        assertThat(plainLyrics(song)).isEqualTo("Verse 1 line 1\n\nVerse 2 line 1");
+    }
+
+    @Test
+    @DisplayName("Preserves section when a whitespace-only line is followed by real lyrics in the same section")
+    void should_KeepSection_When_WhitespaceLinePrecedesNonBlankLineInSameSection() throws IOException {
+        SongDisplayable song = parseSingleSong("MixedBlankSection.txt",
+                "   \nReal lyric line");
+
+        assertThat(plainLyrics(song)).isEqualTo("\nReal lyric line");
     }
 
     // =========================================================================
@@ -335,7 +509,25 @@ class PlainTextParserTest {
         SongDisplayable song = parseSingleSong("CollidingChordsSong.txt", "[C][D]singing praise");
 
         assertThat(song.hasChords()).isTrue();
-        assertThat(chordLyrics(song)).contains("C D\n__singing praise");
+        assertThat(chordLyrics(song)).isEqualTo("C D\n__singing praise");
+    }
+
+    @Test
+    @DisplayName("Does not insert extra space or underscores when next chord lands exactly at chordLine length")
+    void should_NotPadWithUnderscores_When_ChordPositionEqualsChordLineLength() throws IOException {
+        SongDisplayable song = parseSingleSong("ExactBoundaryChordSong.txt", "[C]a[D]b");
+
+        assertThat(song.hasChords()).isTrue();
+        assertThat(chordLyrics(song)).isEqualTo("CD\nab");
+    }
+
+    @Test
+    @DisplayName("Correctly adjusts offset and preserves prefix when multiple chords collide mid-line")
+    void should_AdjustOffsetAndPreservePrefix_When_ThreeChordsCollideMidLine() throws IOException {
+        SongDisplayable song = parseSingleSong("MultiCollisionMidLine.txt", "Oh [Cmaj7][Dm7][G]praise");
+
+        assertThat(song.hasChords()).isTrue();
+        assertThat(chordLyrics(song)).isEqualTo("   Cmaj7 Dm7 G\nOh __________praise");
     }
 
     @Test

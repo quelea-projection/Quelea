@@ -219,7 +219,7 @@ public abstract class ImportDialog extends Stage implements PropertyChangeListen
 											}
 										}
 									} catch (Throwable ex) {
-										ex.printStackTrace();
+										LOGGER.log(Level.WARNING, "Error checking song duplicates", ex);
 									}
 								});
 							}
@@ -228,6 +228,7 @@ public abstract class ImportDialog extends Stage implements PropertyChangeListen
 								checkerService.awaitTermination(365, TimeUnit.DAYS); //Year eh? ;-)
 							} catch (InterruptedException ex) {
 								LOGGER.log(Level.WARNING, "Interrupted?!", ex);
+								Thread.currentThread().interrupt();
 							}
 						}
 						Platform.runLater(() -> {
