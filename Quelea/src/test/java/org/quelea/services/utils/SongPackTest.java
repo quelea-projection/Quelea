@@ -44,6 +44,30 @@ public class SongPackTest {
     }
 
     @Test
+    public void songPackPreservesSectionsAndRepeatedSequence() throws Exception {
+        SongDisplayable original = new SongDisplayable("Structured song", "Author");
+        String lyrics = "Verse 1\nFirst verse\n\nChorus\nSing along\n\nVerse 2\nSecond verse";
+        original.setLyrics(lyrics);
+        original.setSequence("V1 C V1 C");
+
+        // SongPack's exporter writes each song's XML into a ZIP entry.
+        Path archive = directory.resolve("structured.qsp");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(archive), StandardCharsets.UTF_8)) {
+            entry(out, "Structured song.xml", original.getXML());
+        }
+
+        List<SongDisplayable> songs = SongPack.fromFile(archive.toFile()).getSongs();
+        Assertions.assertEquals(1, songs.size());
+        SongDisplayable restored = songs.get(0);
+        Assertions.assertEquals("V1 C V1 C", restored.getSequence());
+        Assertions.assertEquals(lyrics, restored.getLyrics(false, false, false),
+                "The original sections, including those not in the sequence, should be preserved once each");
+        Assertions.assertEquals("Verse 1\nFirst verse\n\nChorus\nSing along\n\n"
+                        + "Verse 1\nFirst verse\n\nChorus\nSing along",
+                restored.getLyrics(false, false, true));
+    }
+
+    @Test
     public void returnedListDoesNotModifyThePack() {
         SongPack pack = new SongPack();
         pack.addSong(new SongDisplayable("Song", "Author"));
