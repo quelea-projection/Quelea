@@ -30,6 +30,7 @@ import org.quelea.server.MobileLyricsServer;
 import org.quelea.server.RemoteControlServer;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.FontInstaller;
+import org.quelea.services.utils.DisplayAwake;
 import org.quelea.services.utils.GStreamerInitState;
 import org.quelea.services.utils.GStreamerUtils;
 import org.quelea.services.utils.LoggerUtils;
@@ -64,6 +65,7 @@ public final class Main extends Application {
     private DisplayStage fullScreenWindow;
     private DisplayStage stageWindow;
     private Dialog gstreamerWarningDialog;
+    private DisplayAwake displayAwake;
 
     public static void main(String[] args) {
         Application.launch(args);
@@ -336,6 +338,8 @@ public final class Main extends Application {
                         gstreamerWarningDialog.showAndWait();
                     }
                     mainWindow.show();
+                    displayAwake = DisplayAwake.start();
+                    Runtime.getRuntime().addShutdownHook(new Thread(displayAwake::close, "release-display-awake"));
                     QueleaApp.get().doneLoading();
                 }));
             } catch (Throwable ex) {
@@ -346,6 +350,13 @@ public final class Main extends Application {
                 });
             }
         }).start();
+    }
+
+    @Override
+    public void stop() {
+        if (displayAwake != null) {
+            displayAwake.close();
+        }
     }
 
     /**
