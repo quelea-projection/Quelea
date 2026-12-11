@@ -319,6 +319,23 @@ tasks.register('dist', GradleBuild) {
 }
 
 dependencies {
+    // The published API variant also contains an empty "silentApi" variant.
+    // Explicit JAR artifacts keep the API available to javac; the regular
+    // dependency supplies OpenGLFX's transitive runtime and native libraries.
+    implementation('com.huskerdev:openglfx-lwjgl:4.2.3') {
+        attributes { attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, 'library')) }
+    }
+    implementation 'com.huskerdev:openglfx-lwjgl:4.2.3@jar'
+    implementation 'com.huskerdev:openglfx:4.2.3@jar'
+    implementation 'com.huskerdev:grapl:2.3.14@jar'
+    implementation 'com.huskerdev:grapl-gl:2.3.14@jar'
+    implementation platform('org.lwjgl:lwjgl-bom:3.3.6')
+    implementation 'org.lwjgl:lwjgl'
+    implementation 'org.lwjgl:lwjgl-opengl'
+    ['natives-windows', 'natives-linux', 'natives-macos', 'natives-macos-arm64'].each { classifier ->
+        runtimeOnly "org.lwjgl:lwjgl::${classifier}"
+        runtimeOnly "org.lwjgl:lwjgl-opengl::${classifier}"
+    }
     izpack 'org.codehaus.izpack:izpack-ant:5.2.7'
 
     implementation 'com.googlecode.paradoxdriver:paradoxdriver:1.6.3'
@@ -391,6 +408,9 @@ dependencies {
 }
 
 test {
+    if (project.hasProperty('gpuExperimentVideo')) {
+        systemProperty 'gpu.experiment.video', project.property('gpuExperimentVideo')
+    }
     useJUnitPlatform()
     failOnNoDiscoveredTests = false
     // JavaFX can be on the test classpath when the JDK does not bundle its modules.
