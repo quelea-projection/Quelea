@@ -43,6 +43,7 @@ public class QueleaPropertyKeys {
     public static final String stageFontKey = "stage.font";
     public static final String stageTextAlignmentKey = "stage.text.alignment";
     public static final String stageShowChordsKey = "stage.show.chords";
+    public static final String stageShowSectionTitlesKey = "stage.show.section.titles";
     public static final String phonehomeKey = "phonehome";
     public static final String queleaScheduleExtensionKey = "quelea.schedule.extension";
     public static final String queleaSongpackExtensionKey = "quelea.songpack.extension";

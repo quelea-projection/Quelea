@@ -22,6 +22,22 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.logging.Level;
+
+import org.quelea.data.ThemeDTO;
+import org.quelea.data.displayable.BiblePassage;
+import org.quelea.data.displayable.TextDisplayable;
+import org.quelea.data.displayable.TextSection;
+import org.quelea.services.languages.LabelGrabber;
+import org.quelea.services.utils.LineTypeChecker;
+import org.quelea.services.utils.LyricLine;
+import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
+import org.quelea.utils.Chord;
+import org.quelea.utils.FXFontMetrics;
+import org.quelea.utils.WrapTextResult;
+import org.quelea.windows.lyrics.FormattedText;
+import org.quelea.windows.main.WordDrawer;
+
 import javafx.animation.FadeTransition;
 import javafx.animation.ParallelTransition;
 import javafx.geometry.Insets;
@@ -37,21 +53,6 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
 import javafx.util.Duration;
-import org.quelea.data.ThemeDTO;
-import org.quelea.data.VideoBackground;
-import org.quelea.data.displayable.BiblePassage;
-import org.quelea.data.displayable.TextDisplayable;
-import org.quelea.data.displayable.TextSection;
-import org.quelea.services.languages.LabelGrabber;
-import org.quelea.services.utils.LineTypeChecker;
-import org.quelea.services.utils.LyricLine;
-import org.quelea.services.utils.QueleaProperties;
-import org.quelea.services.utils.Utils;
-import org.quelea.utils.Chord;
-import org.quelea.windows.lyrics.FormattedText;
-import org.quelea.windows.main.WordDrawer;
-import org.quelea.utils.FXFontMetrics;
-import org.quelea.utils.WrapTextResult;
 
 /**
  * Draw items onto a stage canvas
@@ -173,7 +174,10 @@ public class StageDrawer extends WordDrawer {
                 t.setLayoutY(y);
 
                 Color lineColor;
-                if (new LineTypeChecker(line.getLine()).getLineType() == LineTypeChecker.Type.CHORDS) {
+                if (i == 0 && QueleaProperties.get().getShowSectionTitles()
+                    && new LineTypeChecker(line.getLine()).getLineType() == LineTypeChecker.Type.TITLE) {
+                        lineColor = Color.YELLOW;
+                } else if (new LineTypeChecker(line.getLine()).getLineType() == LineTypeChecker.Type.CHORDS) {
                     lineColor = QueleaProperties.get().getStageChordColor();
                 } else {
                     lineColor = QueleaProperties.get().getStageLyricsColor();
@@ -364,12 +368,7 @@ public class StageDrawer extends WordDrawer {
                 QueleaProperties.get().getMaxFontSize());
         double fontSize = Double.POSITIVE_INFINITY;
         for (TextSection section : displayable.getSections()) {
-            String[] textArr;
-            if (QueleaProperties.get().getShowChords()) {
-                textArr = section.getText(true, false);
-            } else {
-                textArr = section.getText(false, false);
-            }
+            String[] textArr = getStageText(section);
             double newSize;
             List<LyricLine> newText;
             if (displayable instanceof BiblePassage) {
@@ -389,17 +388,24 @@ public class StageDrawer extends WordDrawer {
         return fontSize;
     }
 
+    private String[] getStageText(TextSection section) {
+    String[] lines = section.getText(QueleaProperties.get().getShowChords(), false);
+    String title = section.getTitle();
+    if (!QueleaProperties.get().getShowSectionTitles() || title == null || title.isBlank()) {
+        return lines;
+     }
+     String[] result = new String[lines.length + 1];
+     result[0] = title.replace("//title", "").trim();
+     System.arraycopy(lines, 0, result, 1, lines.length);
+     return result;
+    }
+
     @Override
     public void setText(TextDisplayable displayable, int index) {
         boolean fade = curDisplayable != displayable;
         double uniformFontSize = getUniformFontSize(displayable);
         curDisplayable = displayable;
-        String[] bigText;
-        if (QueleaProperties.get().getShowChords()) {
-            bigText = displayable.getSections()[index].getText(true, false);
-        } else {
-            bigText = displayable.getSections()[index].getText(false, false);
-        }
+        String[] bigText = getStageText(displayable.getSections()[index]);
         setText(bigText, null, displayable.getSections()[index].getSmallText(), fade, uniformFontSize);
     }
 
