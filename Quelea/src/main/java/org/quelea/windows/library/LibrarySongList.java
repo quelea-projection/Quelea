@@ -113,32 +113,7 @@ public class LibrarySongList extends StackPane {
                     if (empty) {
                         setGraphic(null);
                     } else {
-                        HBox textBox = new HBox();
-                        if (item.getLastSearch() == null) {
-                            Text text = new Text(item.getTitle());
-                            text.getStyleClass().add("text");
-                            textBox.getChildren().add(text);
-                        } else {
-                            int startIndex = item.getTitle().toLowerCase().indexOf(item.getLastSearch().toLowerCase());
-                            if (startIndex == -1) {
-                                Text text = new Text(item.getTitle());
-                                text.getStyleClass().add("text");
-                                textBox.getChildren().add(text);
-                            } else {
-                                Text initText = new Text(item.getTitle().substring(0, startIndex));
-                                initText.getStyleClass().add("text");
-                                textBox.getChildren().add(initText);
-                                String boldTextStr = item.getTitle().substring(startIndex, startIndex + item.getLastSearch().length());
-                                Text boldText = new Text(boldTextStr);
-                                boldText.getStyleClass().add("search-match");
-                                boldText.getStyleClass().add("text");
-                                textBox.getChildren().add(boldText);
-                                Text plainText = new Text(item.getTitle().substring(startIndex + item.getLastSearch().length()));
-                                plainText.getStyleClass().add("text");
-                                textBox.getChildren().add(plainText);
-                            }
-                        }
-                        setGraphic(textBox);
+                        setGraphic(titleGraphic(item.getTitle(), item.getLastSearch()));
                     }
                 }
             };
@@ -196,6 +171,33 @@ public class LibrarySongList extends StackPane {
         }
         new Thread(this::refresh).start();
         SongManager.get().registerDatabaseListener(this::refresh);
+    }
+
+    static HBox titleGraphic(String title, String search) {
+        HBox box = new HBox();
+        int start = -1;
+        if (search != null && !search.isEmpty()) {
+            for (int i = 0; i <= title.length() - search.length(); i++) {
+                if (title.regionMatches(true, i, search, 0, search.length())) {
+                    start = i;
+                    break;
+                }
+            }
+        }
+        if (start < 0) {
+            Text text = new Text(title);
+            text.getStyleClass().add("text");
+            box.getChildren().add(text);
+        } else {
+            Text before = new Text(title.substring(0, start));
+            Text match = new Text(title.substring(start, start + search.length()));
+            Text after = new Text(title.substring(start + search.length()));
+            before.getStyleClass().add("text");
+            match.getStyleClass().addAll("text", "search-match");
+            after.getStyleClass().add("text");
+            box.getChildren().addAll(before, match, after);
+        }
+        return box;
     }
     private ExecutorService filterService = Executors.newSingleThreadExecutor();
     private Future<?> filterFuture;
