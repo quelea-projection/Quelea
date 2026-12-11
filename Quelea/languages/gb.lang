@@ -299,6 +299,7 @@ import.no.songs.title=No songs found
 import.no.songs.text=Couldn't find any songs to import.
 stage.options.heading=Stage View
 stage.show.chords=Show chords?
+stage.show.section.titles=Show section titles?
 stage.line.alignment=Text Alignment
 stage.font.selection=Font
 stage.background.colour=Background Colour

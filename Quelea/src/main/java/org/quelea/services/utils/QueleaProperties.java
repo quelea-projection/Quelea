@@ -131,6 +131,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPassword
 import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPortKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.sceneInfoKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.scheduleEmbedMediaKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.stageShowSectionTitlesKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.showExtraLivePanelToolbarOptionsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.showSmallBibleTextKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.showSmallSongTextKey;
@@ -1112,6 +1113,9 @@ public final class QueleaProperties extends SortedProperties {
      *
      * @return true if they should be displayed, false otherwise.
      */
+        public boolean getShowSectionTitles() {
+        return Boolean.parseBoolean(getProperty(stageShowSectionTitlesKey, "false"));
+    }
     public boolean getShowChords() {
         return Boolean.parseBoolean(getProperty(stageShowChordsKey, "true"));
     }

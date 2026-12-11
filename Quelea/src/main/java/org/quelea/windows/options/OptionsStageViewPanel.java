@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 import static org.quelea.services.utils.QueleaPropertyKeys.*;
-import static org.quelea.services.utils.QueleaPropertyKeys.use24hClockKey;
 import static org.quelea.windows.options.PreferencesDialog.getColorPicker;
 import org.quelea.windows.style.QueleaIcon;
 
@@ -74,6 +73,7 @@ public class OptionsStageViewPanel {
     public Category getStageViewTab() {
         return Category.of(LabelGrabber.INSTANCE.getLabel("stage.options.heading"), QueleaIcon.STAGE_VIEW.create(),
                 Setting.of(LabelGrabber.INSTANCE.getLabel("stage.show.chords"), new SimpleBooleanProperty(QueleaProperties.get().getShowChords())).customKey(stageShowChordsKey),
+                Setting.of(LabelGrabber.INSTANCE.getLabel("stage.show.section.titles"), new SimpleBooleanProperty(QueleaProperties.get().getShowSectionTitles())).customKey(stageShowSectionTitlesKey),
                 Setting.of(LabelGrabber.INSTANCE.getLabel("stage.line.alignment"), lineAlignmentList, alignmentSelectionProperty).customKey(stageTextAlignmentKey),
                 Setting.of(LabelGrabber.INSTANCE.getLabel("stage.font.selection"), fontsList, fontSelectionProperty).customKey(stageFontKey),
                 getColorPicker(LabelGrabber.INSTANCE.getLabel("stage.background.colour"), QueleaProperties.get().getStageBackgroundColor()).customKey(stageBackgroundColorKey),
