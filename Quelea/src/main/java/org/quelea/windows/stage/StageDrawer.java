@@ -174,7 +174,10 @@ public class StageDrawer extends WordDrawer {
                 t.setLayoutY(y);
 
                 Color lineColor;
-                if (new LineTypeChecker(line.getLine()).getLineType() == LineTypeChecker.Type.CHORDS) {
+                if (i == 0 && QueleaProperties.get().getShowSectionTitles()
+                    && new LineTypeChecker(line.getLine()).getLineType() == LineTypeChecker.Type.TITLE) {
+                        lineColor = Color.YELLOW;
+                } else if (new LineTypeChecker(line.getLine()).getLineType() == LineTypeChecker.Type.CHORDS) {
                     lineColor = QueleaProperties.get().getStageChordColor();
                 } else {
                     lineColor = QueleaProperties.get().getStageLyricsColor();
