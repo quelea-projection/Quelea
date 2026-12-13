@@ -159,7 +159,7 @@ public class ScheduleList extends StackPane {
                                 Dragboard db = startDragAndDrop(TransferMode.ANY);
                                 ClipboardContent content = new ClipboardContent();
                                 if (displayableThatSeesMouse.displayable() instanceof SongDisplayable) {
-                                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(displayableThatSeesMouse));
+                                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(displayableThatSeesMouse).startDrag());
                                 } else {
                                     content.putString("tempdisp");
                                     tempDisp = displayableThatSeesMouse;
@@ -175,6 +175,7 @@ public class ScheduleList extends StackPane {
                             }
                         });
                         setOnDragDone(e -> {
+                            SongDisplayableList.endDrag();
                             clearDropTarget(false);
                             e.consume();
                         });
@@ -435,16 +436,16 @@ public class ScheduleList extends StackPane {
             }
         } else {
             String dbLocation = db.getString();
-            Object content = db.getContent(SongDisplayable.SONG_DISPLAYABLE_FORMAT);
-            if (content instanceof SongDisplayableList songs) {
+            SongDisplayableList songs = SongDisplayableList.fromDragContent(db.getContent(SongDisplayable.SONG_DISPLAYABLE_FORMAT));
+            if (songs != null) {
                 List<IndexedDisplayable> displayables = songs.getSongDisplayables();
                 for (IndexedDisplayable indexedDisplayable : displayables) {
                     SongDisplayable song = (SongDisplayable) indexedDisplayable.displayable();
-                    if (!QueleaProperties.get().getDefaultSongDBUpdate()) {
+                    if (indexedDisplayable.index() < 0 && !QueleaProperties.get().getDefaultSongDBUpdate()) {
                         song.setID(-1);
                         song.setNoDBUpdate();
                     }
-                    if (QueleaProperties.get().getUseDefaultTranslation()) {
+                    if (indexedDisplayable.index() < 0 && QueleaProperties.get().getUseDefaultTranslation()) {
                         String defaultTranslation = QueleaProperties.get().getDefaultTranslationName();
                         if (defaultTranslation != null && !defaultTranslation.trim().isEmpty()) {
                             song.setCurrentTranslationLyrics(defaultTranslation);

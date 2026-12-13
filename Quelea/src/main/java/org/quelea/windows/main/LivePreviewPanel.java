@@ -123,8 +123,9 @@ public abstract class LivePreviewPanel extends BorderPane {
             }
         });
         setOnDragDropped(event -> {
-            if (event.getDragboard().getContent(SongDisplayable.SONG_DISPLAYABLE_FORMAT) instanceof SongDisplayableList) {
-                final List<IndexedDisplayable> displayables = ((SongDisplayableList) event.getDragboard().getContent(SongDisplayable.SONG_DISPLAYABLE_FORMAT)).getSongDisplayables();
+            SongDisplayableList songs = SongDisplayableList.fromDragContent(event.getDragboard().getContent(SongDisplayable.SONG_DISPLAYABLE_FORMAT));
+            if (songs != null) {
+                final List<IndexedDisplayable> displayables = songs.getSongDisplayables();
                 if (!displayables.isEmpty()) {
                     setDisplayable(displayables.get(0).displayable(), 0);
                 }
