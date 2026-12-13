@@ -563,10 +563,12 @@
 }
 
 .scroll-bar:vertical {
+    -fx-min-width: 11;
     -fx-pref-width: 11;
 }
 
 .scroll-bar:horizontal {
+    -fx-min-height: 11;
     -fx-pref-height: 11;
 }
 
@@ -574,6 +576,18 @@
 .scroll-bar > .decrement-button {
     -fx-padding: 0;
     -fx-background-color: transparent;
+}
+
+/* ScrollBarSkin derives the minimum thumb length from the hidden buttons'
+ * preferred breadth, even though they have no size along the track. */
+.scroll-bar:vertical > .increment-button,
+.scroll-bar:vertical > .decrement-button {
+    -fx-pref-width: 32;
+}
+
+.scroll-bar:horizontal > .increment-button,
+.scroll-bar:horizontal > .decrement-button {
+    -fx-pref-height: 32;
 }
 
 .scroll-bar > .increment-button > .increment-arrow,

@@ -1,1 +1,3 @@
 quelea (2027.1) development
+
+  * Make scrollbars easier to grab in large libraries
