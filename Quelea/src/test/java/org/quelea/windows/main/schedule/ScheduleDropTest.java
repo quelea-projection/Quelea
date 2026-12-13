@@ -334,12 +334,12 @@ public class ScheduleDropTest {
     }
 
     @Test
-    @DisplayName("A serialized library payload still adds the correct song")
+    @DisplayName("A copied library payload preserves the song and leaves the source unchanged")
     public void serializedSongPayload() throws Exception {
         onFx(() -> {
             SongDisplayable source = new SongDisplayable.Builder("Café", "Author")
                     .copyright("Copyright holder").lyrics("Verse 1\nWords").get();
-            SongDisplayableList payload = roundTrip(new SongDisplayableList(new IndexedDisplayable(source, -1)));
+            SongDisplayableList payload = new SongDisplayableList(new IndexedDisplayable(source, -1)).copy();
             SongDisplayable transferred = (SongDisplayable) payload.getSongDisplayables().getFirst().displayable();
             Assertions.assertNotSame(source, transferred);
             ClipboardContent content = new ClipboardContent();
@@ -348,6 +348,8 @@ public class ScheduleDropTest {
             assertOrder(transferred);
             Assertions.assertEquals("Café", transferred.getTitle());
             Assertions.assertEquals("Copyright holder", transferred.getCopyright());
+            transferred.setID(42);
+            Assertions.assertNotEquals(42, source.getID());
         });
         onFx(() -> { });
     }
@@ -373,7 +375,7 @@ public class ScheduleDropTest {
     }
 
     @Test
-    @DisplayName("Moving a song works when each dragboard read deserializes a fresh copy")
+    @DisplayName("Moving a song works when each dragboard read returns a fresh token")
     public void moveSongWithFreshDragboardCopies() throws Exception {
         onFx(() -> {
             SongDisplayable a = song("A");
@@ -385,13 +387,26 @@ public class ScheduleDropTest {
             Assertions.assertEquals(3, list.getItems().size());
             SongDisplayable moved = Assertions.assertInstanceOf(SongDisplayable.class,
                     list.getItems().get(0).displayable());
-            Assertions.assertNotSame(c, moved);
+            Assertions.assertSame(c, moved);
             Assertions.assertEquals("C", moved.getTitle());
             assertOrder(moved, a, b);
             assertSelected(0, moved);
             assertScheduleOrder(moved, a, b);
         });
         onFx(() -> { });
+    }
+
+    @Test
+    @DisplayName("Song drag tokens resolve only during the active drag")
+    public void songDragTokenLifetime() throws Exception {
+        onFx(() -> {
+            SongDisplayableList songs = new SongDisplayableList(new IndexedDisplayable(song("Song"), -1));
+            String token = songs.startDrag();
+            Assertions.assertSame(songs, SongDisplayableList.fromDragContent(new String(token)));
+            Assertions.assertNull(SongDisplayableList.fromDragContent("unknown"));
+            SongDisplayableList.endDrag();
+            Assertions.assertNull(SongDisplayableList.fromDragContent(token));
+        });
     }
 
     @Test
@@ -817,6 +832,7 @@ public class ScheduleDropTest {
 
     private DragEvent drop(ClipboardContent content, double x, double y, boolean copySongOnRead) {
         Dragboard dragboard = DragboardHelper.createDragboard(new TestClipboard(copySongOnRead));
+        useSongDragToken(content);
         Assertions.assertTrue(dragboard.setContent(content));
         DragEvent event = new DragEvent(list.getListView(), list.getListView(), DragEvent.DRAG_DROPPED,
                 dragboard, x, y, x, y, TransferMode.COPY, new Object(), list.getListView(),
@@ -827,12 +843,20 @@ public class ScheduleDropTest {
 
     private DragEvent dragOver(ClipboardContent content) {
         Dragboard dragboard = DragboardHelper.createDragboard(new TestClipboard(false));
+        useSongDragToken(content);
         Assertions.assertTrue(dragboard.setContent(content));
         DragEvent event = new DragEvent(list.getListView(), list.getListView(), DragEvent.DRAG_OVER,
                 dragboard, 10, 10, 10, 10, TransferMode.COPY, new Object(), list.getListView(),
                 new PickResult(list.getListView(), 10, 10));
         list.getListView().getOnDragOver().handle(event);
         return event;
+    }
+
+    private static void useSongDragToken(ClipboardContent content) {
+        Object value = content.get(SongDisplayable.SONG_DISPLAYABLE_FORMAT);
+        if (value instanceof SongDisplayableList songs) {
+            content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, songs.startDrag());
+        }
     }
 
     private static SongDisplayable song(String title) {
@@ -867,14 +891,10 @@ public class ScheduleDropTest {
         @Override public final boolean putContent(Pair<DataFormat, Object>... content) { return delegate.putContent(content); }
         @Override public Object getContent(DataFormat format) {
             Object value = delegate.getContent(format);
-            if (copySongOnRead && value instanceof SongDisplayableList songs) {
-                try {
-                    // Native JavaFX clipboards may deserialize the custom format
-                    // afresh for each read, rather than returning the same object.
-                    return roundTrip(songs);
-                } catch (Exception ex) {
-                    throw new IllegalStateException("Could not copy drag payload", ex);
-                }
+            if (copySongOnRead && value instanceof String token
+                    && format == SongDisplayable.SONG_DISPLAYABLE_FORMAT) {
+                // JavaFX deserializes the String token on each native read.
+                return new String(token);
             }
             return value;
         }
