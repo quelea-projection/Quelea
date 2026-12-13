@@ -159,11 +159,12 @@ public class LibrarySongList extends StackPane {
                 if (!toDrag.isEmpty()) {
                     Dragboard db = cell.startDragAndDrop(TransferMode.ANY);
                     ClipboardContent content = new ClipboardContent();
-                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(toDrag.stream().map(x->new IndexedDisplayable(x, -1)).toList()));
+                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(toDrag.stream().map(x -> new IndexedDisplayable(x, -1)).toList()).copy().startDrag());
                     db.setContent(content);
                 }
                 event.consume();
             });
+            cell.setOnDragDone(event -> SongDisplayableList.endDrag());
             return cell;
         };
         popupMenu = new LibraryPopupMenu();
