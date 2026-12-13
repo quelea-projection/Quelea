@@ -304,6 +304,7 @@ stage.font.selection=Font
 stage.background.colour=Background Colour
 stage.lyrics.colour=Lyrics Colour
 stage.chord.colour=Chord Colour
+stage.show.tags=Show song section tags?
 left=Left
 centre=Centre
 right=Right

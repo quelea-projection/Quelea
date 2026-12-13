@@ -122,6 +122,7 @@ public class QueleaPropertyKeys {
     public static final String songOverflowKey = "song.overflow";
     public static final String autoDetectPortKey = "auto.detect.port";
     public static final String stageShowClockKey = "stage.show.clock";
+    public static final String stageShowTagsKey = "stage.show.tags";
     public static final String use24hClockKey = "use.24h.clock";
     public static final String splitBibleVersesKey = "split.bible.verses";
     public static final String alwaysUseMultiBibleKey = "always.use.multi.bible";

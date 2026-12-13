@@ -184,6 +184,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.webProxyUserKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webRefreshRateKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.websiteLocationKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.wikiPageKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.stageShowTagsKey;
 
 /**
  * Manages the properties specific to Quelea.
@@ -1127,6 +1128,28 @@ public final class QueleaProperties extends SortedProperties {
         write();
     }
 
+    /**
+     * Get whether we should display song section tags in stage view.
+     * <p>
+     *
+     * @return true if they should be displayed, false otherwise.
+     */
+    public boolean getStageShowTags() {
+        return Boolean.parseBoolean(getProperty(stageShowTagsKey, "false"));
+    }
+
+    /**
+     * Set whether we should display song section tags in stage view.
+     * <p>
+     *
+     * @param showTags true if they should be displayed, false otherwise.
+     */
+    public void setStageShowTags(boolean showTags) {
+        setProperty(stageShowTagsKey, Boolean.toString(showTags));
+        write();
+    }
+    
+    
     /**
      * Determine whether we should phone home at startup with anonymous
      * information. Simply put phonehome=false in the properties file to disable
