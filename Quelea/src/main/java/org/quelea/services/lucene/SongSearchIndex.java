@@ -30,6 +30,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import org.apache.lucene.analysis.Analyzer;
+import org.apache.lucene.analysis.TokenStream;
+import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.analysis.core.LowerCaseFilterFactory;
 import org.apache.lucene.analysis.custom.CustomAnalyzer;
 import org.apache.lucene.analysis.miscellaneous.ASCIIFoldingFilterFactory;
@@ -49,6 +51,10 @@ import org.apache.lucene.search.PrefixQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopScoreDocCollector;
+import org.apache.lucene.search.spans.SpanMultiTermQueryWrapper;
+import org.apache.lucene.search.spans.SpanNearQuery;
+import org.apache.lucene.search.spans.SpanQuery;
+import org.apache.lucene.search.spans.SpanTermQuery;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.MMapDirectory;
 import org.apache.lucene.util.ThreadInterruptedException;
@@ -276,9 +282,15 @@ public class SongSearchIndex implements SearchIndex<SongDisplayable> {
         List<SongDisplayable> ret;
         try (DirectoryReader dr = DirectoryReader.open(index)) {
             IndexSearcher searcher = new IndexSearcher(dr);
-            Query q = type == FilterType.CCLI
-                    ? new PrefixQuery(new Term(typeStr, ccliDigits))
-                    : new ComplexPhraseQueryParser(typeStr, analyzer).parse(sanctifyQueryString);
+            Query q;
+            if (type == FilterType.CCLI) {
+                q = new PrefixQuery(new Term(typeStr, ccliDigits));
+            } else if (containsCjk(queryString)) {
+                q = cjkPhraseQuery(typeStr, sanctifyQueryString);
+                if (q == null) return new SongDisplayable[0];
+            } else {
+                q = new ComplexPhraseQueryParser(typeStr, analyzer).parse(sanctifyQueryString);
+            }
             TopScoreDocCollector collector = TopScoreDocCollector.create(1000,10000);
             searcher.search(q, collector);
             ScoreDoc[] hits = collector.topDocs().scoreDocs;
@@ -308,6 +320,33 @@ public class SongSearchIndex implements SearchIndex<SongDisplayable> {
             LOGGER.log(Level.WARNING, "Invalid query string: " + sanctifyQueryString, ex);
             return new SongDisplayable[0];
         }
+    }
+
+    private static boolean containsCjk(String text) {
+        return text.codePoints().mapToObj(Character.UnicodeScript::of).anyMatch(script ->
+                script == Character.UnicodeScript.HAN || script == Character.UnicodeScript.HIRAGANA
+                        || script == Character.UnicodeScript.KATAKANA);
+    }
+
+    /** StandardTokenizer indexes Han characters separately; match them in order. */
+    private Query cjkPhraseQuery(String field, String sanitizedQuery) throws IOException {
+        String text = sanitizedQuery.replace("\"", "").replace("*", "");
+        List<String> terms = new ArrayList<>();
+        try (TokenStream stream = analyzer.tokenStream(field, text)) {
+            CharTermAttribute term = stream.addAttribute(CharTermAttribute.class);
+            stream.reset();
+            while (stream.incrementToken()) terms.add(term.toString());
+            stream.end();
+        }
+        if (terms.isEmpty()) return null;
+        PrefixQuery last = new PrefixQuery(new Term(field, terms.get(terms.size() - 1)));
+        if (terms.size() == 1) return last;
+        SpanQuery[] clauses = new SpanQuery[terms.size()];
+        for (int i = 0; i < terms.size() - 1; i++) {
+            clauses[i] = new SpanTermQuery(new Term(field, terms.get(i)));
+        }
+        clauses[terms.size() - 1] = new SpanMultiTermQueryWrapper<>(last);
+        return new SpanNearQuery(clauses, 0, true);
     }
 
     /**

@@ -32,6 +32,28 @@ public class SongSearchIndexTest {
     }
 
     @Test
+    public void searchesConsecutiveChineseCharactersInTitle() {
+        SongSearchIndex index = new SongSearchIndex();
+        SongDisplayable song = song(1, "奇異恩典", "Author", "Words");
+        SongDisplayable other = song(2, "奇恩異典", "Author", "Words");
+        index.addAll(List.of(song, other));
+        Assertions.assertArrayEquals(new SongDisplayable[]{song}, index.filter("奇異恩", SearchIndex.FilterType.TITLE));
+        Assertions.assertArrayEquals(new SongDisplayable[]{song}, index.filter("異恩", SearchIndex.FilterType.TITLE));
+        Assertions.assertEquals(2, index.filter("奇", SearchIndex.FilterType.TITLE).length);
+        Assertions.assertEquals(0, index.filter("典恩", SearchIndex.FilterType.TITLE).length);
+    }
+
+    @Test
+    public void searchesMixedChineseAndLatinAndOtherFields() {
+        SongSearchIndex index = new SongSearchIndex();
+        SongDisplayable song = song(1, "奇異 Grace", "王小明", "讚美真神");
+        index.add(song);
+        Assertions.assertArrayEquals(new SongDisplayable[]{song}, index.filter("奇異 Gra", SearchIndex.FilterType.TITLE));
+        Assertions.assertArrayEquals(new SongDisplayable[]{song}, index.filter("王小", SearchIndex.FilterType.AUTHOR));
+        Assertions.assertArrayEquals(new SongDisplayable[]{song}, index.filter("美真", SearchIndex.FilterType.BODY));
+    }
+
+    @Test
     public void searchesSafelyWithPunctuationAndAccents() {
         SongSearchIndex index = new SongSearchIndex();
         SongDisplayable song = song(21, "Caf\u00e9 (Morning)", "Author", "Words");
