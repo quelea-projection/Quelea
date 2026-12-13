@@ -193,7 +193,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.wikiPageKey;
  */
 public final class QueleaProperties extends SortedProperties {
 
-    public static final Version VERSION = new Version("2027.0", VersionType.RELEASE);
+    public static final Version VERSION = new Version("2027.1", VersionType.CI);
     /**
      * The logo shown when the user hasn't chosen one.
      */
