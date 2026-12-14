@@ -39,6 +39,7 @@ import javafx.scene.image.ImageView;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.QueleaProperties;
 import org.quelea.windows.options.customprefs.MobileServerPreference;
+import org.quelea.windows.options.customprefs.PasswordPreference;
 
 import static org.quelea.services.utils.QueleaPropertyKeys.*;
 import org.quelea.windows.style.QueleaIcon;
@@ -108,7 +109,8 @@ public class OptionsServerSettingsPanel {
                                 .customKey(useRemoteControlKey),
                         Setting.of(LabelGrabber.INSTANCE.getLabel("port.number.label"), remoteField, remotePortNumberProperty)
                                 .customKey(remoteControlPortKey),
-                        Setting.of(LabelGrabber.INSTANCE.getLabel("remote.control.password"), passwordProperty)
+                        Setting.of(LabelGrabber.INSTANCE.getLabel("remote.control.password"),
+                                Field.ofStringType(passwordProperty).render(new PasswordPreference()), passwordProperty)
                                 .customKey(remoteControlPasswordKey)
                 )
         );
