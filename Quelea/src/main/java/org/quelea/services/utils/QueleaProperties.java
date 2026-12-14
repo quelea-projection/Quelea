@@ -38,7 +38,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Level;
 
-import static org.quelea.services.utils.QueleaPropertyKeys.activeSelectionColorKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.additionalLineSpacingKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.advanceOnLiveKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.alwaysUseMultiBibleKey;
@@ -67,17 +66,13 @@ import static org.quelea.services.utils.QueleaPropertyKeys.defaultTranslationNam
 import static org.quelea.services.utils.QueleaPropertyKeys.disableDirectShowForWVC1Key;
 import static org.quelea.services.utils.QueleaPropertyKeys.disableVideoKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.discussLocationKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.displaySonginfotextKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.downloadPathKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.elevantoClientIdKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.enableDictKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.facebookPageKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.feedbackLocationKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.globalBibleThemeFileKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.globalSongThemeFileKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.godWordsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.hideLiveViewDuringPictureInPictureKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.inactiveSelectionColorKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.itemThemeOverrideKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.languageFileKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.lastDirectoryKey;
@@ -100,20 +95,15 @@ import static org.quelea.services.utils.QueleaPropertyKeys.maxBibleCharsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.maxBibleVersesKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.maxCharsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.maxFontSizeKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.minLinesKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.mobLyricsPortKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.multiBibleVersionsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.noticeBackgroundColourKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.noticeBoxHeightKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.noticeBoxSpeedKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.noticeFontSizeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.noticePositionKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.noticeSpeedKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.oneLineModeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.ooOntopKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.ooPathKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.outlineThicknessKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.phonehomeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.planningCenterRefreshToken;
 import static org.quelea.services.utils.QueleaPropertyKeys.planningCentrePrevDaysKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.ppPathKey;
@@ -125,7 +115,6 @@ import static org.quelea.services.utils.QueleaPropertyKeys.projectorCoordsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.projectorModeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.projectorScreenKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.queleaScheduleExtensionKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.queleaSongpackExtensionKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.recPathKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPasswordKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPortKey;
@@ -175,14 +164,12 @@ import static org.quelea.services.utils.QueleaPropertyKeys.useOoKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.usePpKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.useRemoteControlKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.useSlideTransitionKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.useVlcJavafxRenderingKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.videoTabKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webProxyHostKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webProxyPasswordKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webProxyPortKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webProxyUserKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webRefreshRateKey;
-import static org.quelea.services.utils.QueleaPropertyKeys.websiteLocationKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.wikiPageKey;
 
 /**
@@ -816,26 +803,6 @@ public final class QueleaProperties extends SortedProperties {
     }
 
     /**
-     * Determine whether to use Java FX rendering for video playback with VLC.
-     * This approach is totally cross-platform capable.
-     *
-     * @return true if should use java fx for VLC Rendering, false otherwise
-     */
-    public boolean getUseJavaFXforVLCRendering() {
-        return Boolean.parseBoolean(getProperty(useVlcJavafxRenderingKey, "false"));
-    }
-
-    /**
-     * Set whether to use Java FX rendering for video playback with VLC. This
-     * approach is totally cross-platform capable.
-     *
-     * @param val true if should use java fx for VLC Rendering, false otherwise.
-     */
-    public void setUseJavaFXforVLCRendering(boolean val) {
-        setProperty(useVlcJavafxRenderingKey, Boolean.toString(val));
-    }
-
-    /**
      * Get the font size at which to display the notices.
      *
      * @return the font size at which to display the notices.
@@ -1128,18 +1095,6 @@ public final class QueleaProperties extends SortedProperties {
     }
 
     /**
-     * Determine whether we should phone home at startup with anonymous
-     * information. Simply put phonehome=false in the properties file to disable
-     * phonehome.
-     * <p>
-     *
-     * @return true if we should phone home, false otherwise.
-     */
-    public boolean getPhoneHome() {
-        return Boolean.parseBoolean(getProperty(phonehomeKey, "true"));
-    }
-
-    /**
      * Get the directory used for storing the bibles.
      * <p>
      *
@@ -1197,16 +1152,6 @@ public final class QueleaProperties extends SortedProperties {
      */
     public String getScheduleExtension() {
         return getProperty(queleaScheduleExtensionKey, "qsch");
-    }
-
-    /**
-     * Get the extension used for quelea song packs.
-     * <p>
-     *
-     * @return the extension used for quelea song packs.
-     */
-    public String getSongPackExtension() {
-        return getProperty(queleaSongpackExtensionKey, "qsp");
     }
 
     /**
@@ -1561,30 +1506,6 @@ public final class QueleaProperties extends SortedProperties {
     }
 
     /**
-     * Get the minimum number of lines that should be displayed on each page.
-     * This purely applies to font sizes, the font will be adjusted so this
-     * amount of lines can fit on. This stops small lines becoming huge in the
-     * preview window rather than displaying normally.
-     * <p>
-     *
-     * @return the minimum line count.
-     */
-    public int getMinLines() {
-        return Integer.parseInt(getProperty(minLinesKey, "10"));
-    }
-
-    /**
-     * Set the min lines value.
-     * <p>
-     *
-     * @param minLines the minimum line count.
-     */
-    public void setMinLines(int minLines) {
-        setProperty(minLinesKey, Integer.toString(minLines));
-        write();
-    }
-
-    /**
      * Determine whether the single monitor warning should be shown (this warns
      * the user they only have one monitor installed.)
      * <p>
@@ -1617,16 +1538,6 @@ public final class QueleaProperties extends SortedProperties {
     }
 
     /**
-     * Get the URL to the Quelea website.
-     * <p>
-     *
-     * @return the URL to the Quelea website.
-     */
-    public String getWebsiteLocation() {
-        return getProperty(websiteLocationKey, "http://www.quelea.org/");
-    }
-
-    /**
      * Get the URL to the Quelea discussion forum.
      * <p>
      *
@@ -1634,16 +1545,6 @@ public final class QueleaProperties extends SortedProperties {
      */
     public String getDiscussLocation() {
         return getProperty(discussLocationKey, "https://quelea.discourse.group/");
-    }
-
-    /**
-     * Get the URL to the Quelea feedback form.
-     * <p>
-     *
-     * @return the URL to the Quelea feedback form.
-     */
-    public String getFeedbackLocation() {
-        return getProperty(feedbackLocationKey, "https://quelea.org/feedback/");
     }
 
     /**
@@ -1697,27 +1598,6 @@ public final class QueleaProperties extends SortedProperties {
      */
     public void setCapitalFirst(boolean val) {
         setProperty(capitalFirstKey, Boolean.toString(val));
-        write();
-    }
-
-    /**
-     * Determine whether the song info text should be displayed.
-     * <p>
-     *
-     * @return true if it should be a displayed, false otherwise.
-     */
-    public boolean checkDisplaySongInfoText() {
-        return Boolean.parseBoolean(getProperty(displaySonginfotextKey, "true"));
-    }
-
-    /**
-     * Set whether the song info text should be displayed.
-     * <p>
-     *
-     * @param val true if it should be displayed, false otherwise.
-     */
-    public void setDisplaySongInfoText(boolean val) {
-        setProperty(displaySonginfotextKey, Boolean.toString(val));
         write();
     }
 
@@ -1854,105 +1734,6 @@ public final class QueleaProperties extends SortedProperties {
      */
     public String getStr(Color color) {
         return color.getRed() + "," + color.getGreen() + "," + color.getBlue();
-    }
-
-    /**
-     * Get the colour used to signify an active list.
-     * <p>
-     *
-     * @return the colour used to signify an active list.
-     */
-    public Color getActiveSelectionColor() {
-        return getColor(getProperty(activeSelectionColorKey, "30,160,225"));
-    }
-
-    /**
-     * Get the colour used to signify an active list.
-     * <p>
-     *
-     * @return the colour used to signify an active list.
-     */
-    public Color getInactiveSelectionColor() {
-        return getColor(getProperty(inactiveSelectionColorKey, "150,150,150"));
-    }
-
-    /**
-     * Get the thickness of the outline to use for displaying the text.
-     * <p>
-     *
-     * @return the outline thickness in pixels.
-     */
-    public int getOutlineThickness() {
-        return Integer.parseInt(getProperty(outlineThicknessKey, "2"));
-    }
-
-    /**
-     * Set the outline thickness.
-     * <p>
-     *
-     * @param px the outline thickness in pixels.
-     */
-    public void setOutlineThickness(int px) {
-        setProperty(outlineThicknessKey, Integer.toString(px));
-        write();
-    }
-
-    /**
-     * Get the notice box height (px).
-     * <p>
-     *
-     * @return the notice box height.
-     */
-    public int getNoticeBoxHeight() {
-        return Integer.parseInt(getProperty(noticeBoxHeightKey, "40"));
-    }
-
-    /**
-     * Set the notice box height (px).
-     * <p>
-     *
-     * @param height the notice box height.
-     */
-    public void setNoticeBoxHeight(int height) {
-        setProperty(noticeBoxHeightKey, Integer.toString(height));
-        write();
-    }
-
-    /**
-     * Get the notice box speed.
-     * <p>
-     *
-     * @return the notice box speed.
-     */
-    public int getNoticeBoxSpeed() {
-        return Integer.parseInt(getProperty(noticeBoxSpeedKey, "8"));
-    }
-
-    /**
-     * Set the notice box speed.
-     * <p>
-     *
-     * @param speed the notice box speed.
-     */
-    public void setNoticeBoxSpeed(int speed) {
-        setProperty(noticeBoxSpeedKey, Integer.toString(speed));
-        write();
-    }
-
-    /**
-     * Get the specially treated words that are auto-capitalised by the song
-     * importer when deciding how to un-caps-lock a line of text.
-     * <p>
-     *
-     * @return the array of God words, separated by commas in the properties
-     * file.
-     */
-    public String[] getGodWords() {
-        return getProperty(godWordsKey,
-                "god,God,jesus,Jesus,christ,Christ,you,You,he,He,lamb,Lamb,"
-                        + "lord,Lord,him,Him,son,Son,i,I,his,His,your,Your,king,King,"
-                        + "saviour,Saviour,savior,Savior,majesty,Majesty,alpha,Alpha,omega,Omega") //Yeah.. default testing properties.
-                .trim().split(",");
     }
 
     /**
