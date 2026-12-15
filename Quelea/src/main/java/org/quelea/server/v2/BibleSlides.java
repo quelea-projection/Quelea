@@ -22,10 +22,10 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Works out which verses of a Bible passage are on which slide. Quelea
- * fills its slides word by word from the verses (see BiblePassage), so
- * counting words, without the verse numbers, finds every verse's slides;
- * a verse split over two slides is on both.
+ * Works out which verses of a single-version Bible passage are on each
+ * slide. Quelea fills those slides word by word, so counting words without
+ * verse numbers finds every verse's slides. Parallel slides instead record
+ * their verse indices when they are built.
  */
 final class BibleSlides {
 

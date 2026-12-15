@@ -19,6 +19,7 @@ import org.quelea.data.displayable.TextSection;
 import org.quelea.data.bible.Bible;
 import org.quelea.data.bible.BibleVerse;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.QueleaPropertyKeys;
 import org.quelea.windows.main.LivePanel;
 import org.quelea.windows.main.MainPanel;
 import org.quelea.windows.main.MainWindow;
@@ -35,6 +36,99 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
+    @Test
+    void publicSnapshotUsesTheVersesOnEachParallelBibleSlide() throws Exception {
+        assumeAvailable();
+        QueleaProperties props = QueleaProperties.get();
+        String oldMax = props.getProperty(QueleaPropertyKeys.maxBibleVersesKey);
+        String oldUseChars = props.getProperty(QueleaPropertyKeys.useMaxBibleCharsKey);
+        String oldNumbers = props.getProperty(QueleaPropertyKeys.showVerseNumbersKey);
+        String oldMaxChars = props.getProperty(QueleaPropertyKeys.maxCharsKey);
+        String oldSplit = props.getProperty(QueleaPropertyKeys.splitBibleVersesKey);
+        try {
+            onFx(() -> {
+                props.setProperty(QueleaPropertyKeys.maxBibleVersesKey, "2");
+                props.setProperty(QueleaPropertyKeys.useMaxBibleCharsKey, "true");
+                Bible[] bibles = new Bible[2];
+                for (int i = 0; i < bibles.length; i++) {
+                    String name = i == 0 ? "Alpha" : "Beta";
+                    String first = i == 0 ? "First verse words" : "Un deux trois";
+                    String second = i == 0 ? "Second verse words" : "Quatre cinq six";
+                    String xml = "<XMLBIBLE biblename=\"" + name + "\"><BIBLEBOOK bnumber=\"43\" bname=\"John\">"
+                            + "<CHAPTER cnumber=\"3\"><VERS vnumber=\"16\">" + first + "</VERS>"
+                            + "<VERS vnumber=\"17\">" + second + "</VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>";
+                    var document = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                            .parse(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    bibles[i] = Bible.parseXML(document.getDocumentElement(), name);
+                }
+                var chapter = bibles[0].getBookByNumber(43).getChapter(0);
+                TestMainPanel main = withoutConstructor(TestMainPanel.class);
+                TestLivePanel live = withoutConstructor(TestLivePanel.class);
+                TestLyricsPanel lyrics = withoutConstructor(TestLyricsPanel.class);
+                lyrics.list = new SelectLyricsList();
+                live.lyrics = lyrics;
+                main.live = live;
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                LiveReader reader = new LiveReader(main, toolbar, new ItemIds(), () -> 0);
+                for (boolean showNumbers : new boolean[]{true, false}) {
+                    props.setProperty(QueleaPropertyKeys.showVerseNumbersKey, Boolean.toString(showNumbers));
+                    BiblePassage passage = new BiblePassage("Alpha", "John 3:16-17",
+                            new BibleVerse[]{chapter.getVerse(16), chapter.getVerse(17)}, false)
+                            .withVersions(List.of(bibles));
+                    live.setScheduleItem(new IndexedDisplayable(passage, 0), 0);
+                    lyrics.list.getItems().setAll(passage.getSections());
+                    assertEquals(2, lyrics.list.getItems().size());
+                    lyrics.list.getSelectionModel().select(0);
+                    assertEquals(List.of(new PublicLive.VerseRef(3, 16)), reader.publicLive().bible().verses());
+                    lyrics.list.getSelectionModel().select(1);
+                    assertEquals(List.of(new PublicLive.VerseRef(3, 17)), reader.publicLive().bible().verses());
+                }
+
+                String missingXml = "<XMLBIBLE biblename=\"Missing\"><BIBLEBOOK bnumber=\"43\" bname=\"John\">"
+                        + "<CHAPTER cnumber=\"3\"><VERS vnumber=\"16\">Un deux trois</VERS>"
+                        + "</CHAPTER></BIBLEBOOK></XMLBIBLE>";
+                var missingDocument = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                        .parse(new java.io.ByteArrayInputStream(missingXml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                Bible missing = Bible.parseXML(missingDocument.getDocumentElement(), "Missing");
+                BiblePassage missingPrimary = new BiblePassage("Alpha", "John 3:16-17",
+                        new BibleVerse[]{chapter.getVerse(16), chapter.getVerse(17)}, false)
+                        .withVersions(List.of(missing, bibles[0]));
+                live.setScheduleItem(new IndexedDisplayable(missingPrimary, 0), 0);
+                lyrics.list.getItems().setAll(missingPrimary.getSections());
+                lyrics.list.getSelectionModel().select(1);
+                assertEquals(List.of(new PublicLive.VerseRef(3, 17)), reader.publicLive().bible().verses(),
+                        "a verse visible only in another translation is still reported");
+
+                props.setProperty(QueleaPropertyKeys.useMaxBibleCharsKey, "false");
+                props.setProperty(QueleaPropertyKeys.maxCharsKey, "8");
+                props.setProperty(QueleaPropertyKeys.splitBibleVersesKey, "false");
+                BiblePassage split = new BiblePassage("Alpha", "John 3:16",
+                        new BibleVerse[]{chapter.getVerse(16)}, false).withVersions(List.of(bibles));
+                live.setScheduleItem(new IndexedDisplayable(split, 0), 0);
+                lyrics.list.getItems().setAll(split.getSections());
+                assertTrue(lyrics.list.getItems().size() > 1);
+                for (int i = 0; i < lyrics.list.getItems().size(); i++) {
+                    lyrics.list.getSelectionModel().select(i);
+                    assertEquals(List.of(new PublicLive.VerseRef(3, 16)), reader.publicLive().bible().verses(),
+                            "each part of a split verse retains its reference");
+                }
+                return null;
+            });
+        } finally {
+            restoreProperty(props, QueleaPropertyKeys.maxBibleVersesKey, oldMax);
+            restoreProperty(props, QueleaPropertyKeys.useMaxBibleCharsKey, oldUseChars);
+            restoreProperty(props, QueleaPropertyKeys.showVerseNumbersKey, oldNumbers);
+            restoreProperty(props, QueleaPropertyKeys.maxCharsKey, oldMaxChars);
+            restoreProperty(props, QueleaPropertyKeys.splitBibleVersesKey, oldSplit);
+        }
+    }
+
+    private static void restoreProperty(QueleaProperties properties, String key, String value) {
+        if (value == null) properties.remove(key);
+        else properties.setProperty(key, value);
+    }
+
     @Test
     void publicSnapshotIncludesBibleReferencesForTheSelectedSlide() throws Exception {
         assumeAvailable();

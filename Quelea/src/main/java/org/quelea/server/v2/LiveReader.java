@@ -198,25 +198,31 @@ final class LiveReader {
             return null;
         }
         org.quelea.data.bible.BibleVerse[] verses = passage.getVerses();
-        List<String> verseTexts = new ArrayList<>();
-        for (org.quelea.data.bible.BibleVerse verse : verses) {
-            verseTexts.add(verse == null ? "" : verse.getVerseText());
-        }
-        List<String> slides = new ArrayList<>();
-        for (TextSection section : lp.getLyricsPanel().getLyricsList().getItems()) {
-            slides.add(String.join(" ", section.getText(false, false)));
-        }
-        List<List<Integer>> perSlide = BibleSlides.versesPerSlide(slides, verseTexts);
         int index = sectionIndex();
+        var sections = lp.getLyricsPanel().getLyricsList().getItems();
+        List<Integer> indices = List.of();
+        if (index >= 0 && index < sections.size()) {
+            if (passage.isParallel()) {
+                indices = passage.getParallelSectionVerseIndices(sections.get(index));
+            } else {
+                List<String> verseTexts = new ArrayList<>();
+                for (org.quelea.data.bible.BibleVerse verse : verses) {
+                    verseTexts.add(verse == null ? "" : verse.getVerseText());
+                }
+                List<String> slides = new ArrayList<>();
+                for (TextSection section : sections) {
+                    slides.add(String.join(" ", section.getText(false, false)));
+                }
+                indices = BibleSlides.versesPerSlide(slides, verseTexts).get(index);
+            }
+        }
         List<PublicLive.VerseRef> onSlide = new ArrayList<>();
         int book = 0;
         String translation = null;
-        if (index >= 0 && index < perSlide.size()) {
-            for (int i : perSlide.get(index)) {
-                org.quelea.data.bible.BibleVerse verse = verses[i];
-                if (verse != null) {
-                    onSlide.add(new PublicLive.VerseRef(verse.getChapterNum(), verse.getNum()));
-                }
+        for (int i : indices) {
+            org.quelea.data.bible.BibleVerse verse = verses[i];
+            if (verse != null) {
+                onSlide.add(new PublicLive.VerseRef(verse.getChapterNum(), verse.getNum()));
             }
         }
         for (org.quelea.data.bible.BibleVerse verse : verses) {
