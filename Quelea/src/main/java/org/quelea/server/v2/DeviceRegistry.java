@@ -172,7 +172,7 @@ public final class DeviceRegistry implements DeviceAuth {
             save();
         }
         LOGGER.log(Level.INFO, "Paired remote device {0} ({1})", new Object[]{id, storedName});
-        changeListeners.forEach(Runnable::run);
+        notifyChanges();
         return new Paired(id, storedName, token, scope);
     }
 
@@ -194,7 +194,7 @@ public final class DeviceRegistry implements DeviceAuth {
         if (removed) {
             LOGGER.log(Level.INFO, "Revoked remote device {0}", deviceId);
             revokedListeners.forEach(listener -> listener.accept(deviceId));
-            changeListeners.forEach(Runnable::run);
+            notifyChanges();
         }
         return removed;
     }
@@ -219,6 +219,16 @@ public final class DeviceRegistry implements DeviceAuth {
      */
     public void addChangeListener(Runnable listener) {
         changeListeners.add(listener);
+    }
+
+    private void notifyChanges() {
+        for (Runnable listener : changeListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException ex) {
+                LOGGER.log(Level.WARNING, "Remote device change listener failed", ex);
+            }
+        }
     }
 
     /**

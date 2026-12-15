@@ -75,7 +75,7 @@ public final class PairingService {
          */
         LOCKED,
         /**
-         * Another device's request is already waiting for an answer.
+         * Another device's request is waiting for an answer or being approved.
          */
         BUSY
     }
@@ -145,6 +145,8 @@ public final class PairingService {
     private OpenCode open;
     private int codeFailures;
     private Request pending;
+    private Request approving;
+    private boolean approvalCancelled;
     /**
      * Answers not yet picked up by their device, by request id.
      */
@@ -248,7 +250,7 @@ public final class PairingService {
             if (address != null && deniedUntil.containsKey(address)) {
                 throw new PairingException(Failure.LOCKED, "The request was denied; try again in a few minutes");
             }
-            if (pending != null) {
+            if (pending != null || approving != null) {
                 throw new PairingException(Failure.BUSY, "Another device is waiting for an answer; try again soon");
             }
             byte[] bytes = new byte[18];
@@ -266,7 +268,8 @@ public final class PairingService {
      *
      * @param id the request's id.
      * @param scope what the device may do.
-     * @return the new device, or null if the request is no longer waiting.
+     * @return the new device, or null if the request is no longer waiting or
+     * was cancelled while approval was in progress.
      */
     public DeviceRegistry.Paired approve(String id, Scope scope) {
         Request request;
@@ -275,12 +278,33 @@ public final class PairingService {
             if (request == null) {
                 return null;
             }
+            approving = request;
+            approvalCancelled = false;
         }
-        DeviceRegistry.Paired paired = paired(registry.pair(request.name(), request.platform(), scope));
+        DeviceRegistry.Paired device;
+        try {
+            device = registry.pair(request.name(), request.platform(), scope);
+        } catch (RuntimeException | Error ex) {
+            synchronized (this) {
+                approving = null;
+                approvalCancelled = false;
+            }
+            throw ex;
+        }
+        boolean cancelled;
         synchronized (this) {
-            answer(id, new RequestStatus(RequestState.APPROVED, paired));
+            cancelled = approvalCancelled;
+            approving = null;
+            approvalCancelled = false;
+            if (!cancelled) {
+                answer(id, new RequestStatus(RequestState.APPROVED, device));
+            }
         }
-        return paired;
+        if (cancelled) {
+            registry.revoke(device.deviceId());
+            return null;
+        }
+        return paired(device);
     }
 
     /**
@@ -301,26 +325,42 @@ public final class PairingService {
     }
 
     /**
-     * Withdraw a request, for example when the device stops waiting.
+     * Withdraw a request, for example when the device stops waiting. An
+     * approval being registered is revoked once registration finishes; an
+     * approved token that has not yet been collected is revoked immediately.
      *
      * @param id the request's id.
      */
-    public synchronized void cancel(String id) {
-        take(id);
-        answers.remove(id);
-        answerExpiry.remove(id);
+    public void cancel(String id) {
+        DeviceRegistry.Paired unclaimed = null;
+        synchronized (this) {
+            take(id);
+            if (approving != null && approving.id().equals(id)) {
+                approvalCancelled = true;
+            }
+            RequestStatus answer = answers.remove(id);
+            if (answer != null && answer.state() == RequestState.APPROVED) {
+                unclaimed = answer.paired();
+            }
+            answerExpiry.remove(id);
+        }
+        if (unclaimed != null) {
+            registry.revoke(unclaimed.deviceId());
+        }
     }
 
     /**
-     * Where a request stands. An approval is handed out once: the token is
-     * not kept.
+     * Where a request stands. Approval in progress is reported as pending,
+     * even after the deadline for the operator's decision. An approval is
+     * handed out once: the token is not kept after it is collected.
      *
      * @param id the request's id.
      * @return the answer; unknown ids are {@link RequestState#EXPIRED}.
      */
     public synchronized RequestStatus requestStatus(String id) {
         prune(clock.instant());
-        if (pending != null && pending.id().equals(id)) {
+        if ((pending != null && pending.id().equals(id))
+                || (approving != null && !approvalCancelled && approving.id().equals(id))) {
             return new RequestStatus(RequestState.PENDING, null);
         }
         answerExpiry.remove(id);

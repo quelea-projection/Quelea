@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -200,6 +201,39 @@ class PairingApiTest {
         assertEquals(200, send("GET", "/api/v2/state", token, null).statusCode());
         assertEquals("expired", json(send("GET", "/api/v2/pair/requests/" + id, null, null)).get("status").getAsString(),
                 "the token is handed out once");
+    }
+
+    @Test
+    void pollingDuringDeviceRegistrationDoesNotReportExpired() throws Exception {
+        String id = json(send("POST", "/api/v2/pair/requests", null, "{\"name\":\"Pixel\"}")).get("id").getAsString();
+        CountDownLatch registering = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        registry.addChangeListener(() -> {
+            registering.countDown();
+            try {
+                if (!finish.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Registration test timed out");
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+        });
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        CompletableFuture<DeviceRegistry.Paired> approval = CompletableFuture.supplyAsync(
+                () -> pairing.approve(id, Scope.CONTROL), worker);
+        try {
+            assertTrue(registering.await(5, TimeUnit.SECONDS));
+            JsonObject status = json(send("GET", "/api/v2/pair/requests/" + id, null, null));
+            assertEquals("pending", status.get("status").getAsString());
+        } finally {
+            finish.countDown();
+            worker.shutdown();
+            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS));
+        }
+        DeviceRegistry.Paired device = approval.get(5, TimeUnit.SECONDS);
+        JsonObject status = json(send("GET", "/api/v2/pair/requests/" + id, null, null));
+        assertEquals("approved", status.get("status").getAsString());
+        assertEquals(device.token(), status.getAsJsonObject("device").get("token").getAsString());
+        assertEquals(200, send("GET", "/api/v2/state", device.token(), null).statusCode());
     }
 
     @Test

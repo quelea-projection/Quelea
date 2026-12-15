@@ -4,12 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -116,5 +123,141 @@ class PairingServiceTest {
         pairing.cancel(pairing.pendingRequest().id());
         clock.advance(PairingService.DENIED_LOCKOUT);
         pairing.request("Phone", "ios", "10.0.0.5");
+    }
+
+    @Test
+    void pollingDuringApprovalRemainsPendingUntilTheTokenIsReady() throws Exception {
+        var request = pairing.request("Phone", "ios", "10.0.0.5");
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        blockFirstRegistryChange(entered, release);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CompletableFuture<DeviceRegistry.Paired> approval = CompletableFuture.supplyAsync(
+                () -> pairing.approve(request.id(), Scope.CONTROL), executor);
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            assertEquals(PairingService.RequestState.PENDING, pairing.requestStatus(request.id()).state());
+            assertEquals(PairingService.Failure.BUSY, failure(() -> pairing.request("Other", "web", null)));
+            assertNull(pairing.approve(request.id(), Scope.CONTROL), "an approval must not be started twice");
+            clock.advance(PairingService.REQUEST_LIFETIME);
+            assertEquals(PairingService.RequestState.PENDING, pairing.requestStatus(request.id()).state(),
+                    "expiry applies while waiting for a decision, not after approval has started");
+        } finally {
+            release.countDown();
+            executor.shutdown();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+        DeviceRegistry.Paired device = approval.get(5, TimeUnit.SECONDS);
+        assertEquals(device, pairing.requestStatus(request.id()).paired());
+        assertTrue(registry.authenticate(device.token()).isPresent());
+        assertEquals(PairingService.RequestState.EXPIRED, pairing.requestStatus(request.id()).state());
+    }
+
+    @Test
+    void cancellationDuringApprovalDoesNotLeaveAPairedDevice() throws Exception {
+        var request = pairing.request("Phone", "ios", "10.0.0.5");
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        blockFirstRegistryChange(entered, release);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CompletableFuture<DeviceRegistry.Paired> approval = CompletableFuture.supplyAsync(
+                () -> pairing.approve(request.id(), Scope.CONTROL), executor);
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            pairing.cancel(request.id());
+            assertEquals(PairingService.RequestState.EXPIRED, pairing.requestStatus(request.id()).state());
+        } finally {
+            release.countDown();
+            executor.shutdown();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+        assertNull(approval.get(5, TimeUnit.SECONDS));
+        assertTrue(registry.list().isEmpty());
+        pairing.request("Other", "web", null);
+    }
+
+    @Test
+    void cancellingAnUnclaimedApprovalRevokesIt() {
+        var request = pairing.request("Phone", "ios", "10.0.0.5");
+        var device = pairing.approve(request.id(), Scope.CONTROL);
+        pairing.cancel(request.id());
+        assertEquals(PairingService.RequestState.EXPIRED, pairing.requestStatus(request.id()).state());
+        assertTrue(registry.authenticate(device.token()).isEmpty());
+    }
+
+    @Test
+    void cancellationAfterTheTokenIsCollectedDoesNotRevokeIt() {
+        var request = pairing.request("Phone", "ios", "10.0.0.5");
+        var device = pairing.approve(request.id(), Scope.CONTROL);
+        assertEquals(device, pairing.requestStatus(request.id()).paired());
+        pairing.cancel(request.id());
+        assertTrue(registry.authenticate(device.token()).isPresent());
+    }
+
+    @Test
+    void failureBeforeDeviceRegistrationDoesNotBlockAnotherRequest() {
+        SecureRandom broken = new SecureRandom() {
+            @Override public void nextBytes(byte[] bytes) { throw new IllegalStateException("Random generator failed"); }
+        };
+        DeviceRegistry failingRegistry = new DeviceRegistry(dir.resolve("failing.json"), clock, broken);
+        PairingService service = new PairingService(failingRegistry, clock, new SecureRandom());
+        var request = service.request("Phone", "ios", null);
+        assertThrows(IllegalStateException.class, () -> service.approve(request.id(), Scope.CONTROL));
+        assertEquals(PairingService.RequestState.EXPIRED, service.requestStatus(request.id()).state());
+        service.request("Other", "web", null);
+    }
+
+    @Test
+    void failingRegistryListenerDoesNotLoseAnApproval() {
+        registry.addChangeListener(() -> { throw new IllegalStateException("Listener failed"); });
+        var request = pairing.request("Phone", "ios", null);
+        var device = pairing.approve(request.id(), Scope.CONTROL);
+        assertEquals(device, pairing.requestStatus(request.id()).paired());
+        assertTrue(registry.authenticate(device.token()).isPresent());
+    }
+
+    @Test
+    void tokenIsAvailableWhilePairingListenersRun() throws Exception {
+        var request = pairing.request("Phone", "ios", null);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        pairing.addPairedListener(device -> {
+            entered.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Listener test timed out");
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+        });
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CompletableFuture<DeviceRegistry.Paired> approval = CompletableFuture.supplyAsync(
+                () -> pairing.approve(request.id(), Scope.CONTROL), executor);
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            var status = pairing.requestStatus(request.id());
+            assertEquals(PairingService.RequestState.APPROVED, status.state());
+            assertTrue(registry.authenticate(status.paired().token()).isPresent());
+        } finally {
+            release.countDown();
+            executor.shutdown();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+        assertEquals("Phone", approval.get(5, TimeUnit.SECONDS).name());
+    }
+
+    private void blockFirstRegistryChange(CountDownLatch entered, CountDownLatch release) {
+        AtomicBoolean first = new AtomicBoolean(true);
+        registry.addChangeListener(() -> {
+            if (first.getAndSet(false)) {
+                entered.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting for test");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+            }
+        });
     }
 }
