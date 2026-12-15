@@ -61,6 +61,7 @@ public class QuickEditDialog extends Stage {
      * Construct a quick edit dialog.
      */
     public QuickEditDialog() {
+        Utils.addIconsToStage(this);
         setTitle(LabelGrabber.INSTANCE.getLabel("quick.edit.text"));
         currentIndex = -1;
         BorderPane mainPane = new BorderPane();

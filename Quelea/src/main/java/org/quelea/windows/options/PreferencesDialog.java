@@ -38,14 +38,11 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.SplitPane;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Modality;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
-import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.QueleaProperties;
@@ -57,6 +54,7 @@ import org.quelea.windows.options.customprefs.ColorPickerPreference;
 import java.util.HashMap;
 import java.util.List;
 
+import org.quelea.windows.style.ScreenFit;
 import org.quelea.windows.style.StyleManager;
 import org.quelea.windows.style.QueleaIcon;
 
@@ -77,6 +75,7 @@ public class PreferencesDialog extends Stage {
     private final OptionsImportExportPanel importExportPanel;
     private HashMap<Field<?>, ObservableValue<? extends Boolean>> bindings = new HashMap<>();
     private boolean previousLinkPreviewLiveDividers;
+    private List<Object> previousBibleVersions;
 
     /**
      * Create a new preference dialog.
@@ -118,11 +117,18 @@ public class PreferencesDialog extends Stage {
         BorderPane.setMargin(okButton, new Insets(5));
         okButton.setOnAction((ActionEvent t) -> {
             savePreferences(preferencesFx);
+            displayPanel.getLogoGroup().apply();
             if (displayPanel.isDisplayChange()) {
                 updatePos();
             }
+            QueleaApp.get().getMainWindow().refreshPictureInPictureProjectionVisibility();
             displayPanel.setDisplayChange(false);
             QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel().getThemeNode().refresh();
+            if (!getBibleVersionSettings().equals(previousBibleVersions)) {
+                QueleaApp.get().getMainWindow().getMainPanel().getLibraryPanel().getBiblePanel().resetVersions();
+            }
+            // Show any changed logo settings straight away
+            QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().refreshLogo();
 
             // If the option has changed for linking the preview and live dividers, update the current UI to respect
             // the options now
@@ -165,11 +171,23 @@ public class PreferencesDialog extends Stage {
 
     private void callBeforeShowing() {
         fitToScreen();
+        // The logo settings may have been changed from the logo button since
+        // this dialog was last open
+        displayPanel.getLogoGroup().reload();
         getDisplaySetupPanel().setDisplayChange(false);
 
         // Before showing the preferences dialog we save the current state of the link preview and live dividers so
         // that we can tell if it has been changed and whether we need to action anything
         previousLinkPreviewLiveDividers = QueleaProperties.get().getLinkPreviewAndLiveDividers();
+        previousBibleVersions = getBibleVersionSettings();
+    }
+
+    /**
+     * The settings that decide which versions the bibles tab starts with.
+     */
+    private static List<Object> getBibleVersionSettings() {
+        return List.of(String.valueOf(QueleaProperties.get().getDefaultBible()), QueleaProperties.get().getAlwaysUseMultiBible(),
+                List.copyOf(QueleaProperties.get().getMultiBibleVersions()));
     }
 
     static void savePreferences(PreferencesFx preferencesFx) {
@@ -183,41 +201,10 @@ public class PreferencesDialog extends Stage {
      * content itself is scrollable, so it just shrinks to fit.
      */
     private void fitToScreen() {
-        Rectangle2D screenBounds = getScreenBounds();
-        double maxWidth = screenBounds.getWidth();
-        double maxHeight = screenBounds.getHeight();
-
-        setMaxWidth(maxWidth);
-        setMaxHeight(maxHeight);
-        mainPane.setMinWidth(Math.min(PREFERRED_MIN_WIDTH, maxWidth));
-        mainPane.setMinHeight(Math.min(PREFERRED_MIN_HEIGHT, maxHeight));
-
-        if (getWidth() > maxWidth) {
-            setWidth(maxWidth);
-        }
-        if (getHeight() > maxHeight) {
-            setHeight(maxHeight);
-        }
-
-        // Keep the whole window (including the title bar) inside the screen
-        setX(Math.max(screenBounds.getMinX(), Math.min(getX(), screenBounds.getMaxX() - getWidth())));
-        setY(Math.max(screenBounds.getMinY(), Math.min(getY(), screenBounds.getMaxY() - getHeight())));
-    }
-
-    /**
-     * Get the usable bounds (excluding taskbar / menu bar) of the screen the
-     * main window is on, falling back to the primary screen.
-     */
-    private Rectangle2D getScreenBounds() {
-        Window owner = getOwner();
-        if (owner != null && !Double.isNaN(owner.getX()) && !Double.isNaN(owner.getY())) {
-            List<Screen> screens = Screen.getScreensForRectangle(
-                    owner.getX(), owner.getY(), Math.max(1, owner.getWidth()), Math.max(1, owner.getHeight()));
-            if (!screens.isEmpty()) {
-                return screens.get(0).getVisualBounds();
-            }
-        }
-        return Screen.getPrimary().getVisualBounds();
+        Rectangle2D screenBounds = ScreenFit.getScreenBounds(this);
+        mainPane.setMinWidth(Math.min(PREFERRED_MIN_WIDTH, screenBounds.getWidth()));
+        mainPane.setMinHeight(Math.min(PREFERRED_MIN_HEIGHT, screenBounds.getHeight()));
+        ScreenFit.fit(this);
     }
 
     private void bind(Field<?> field, ObservableValue<? extends Boolean> booleanProperty) {
@@ -279,13 +266,13 @@ public class PreferencesDialog extends Stage {
             }
             fiLyricWindow.setAreaImmediate(bounds);
             if (!QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getHide().isSelected()) {
-                fiLyricWindow.show();
+                QueleaApp.get().getMainWindow().setProjectionShowing(fiLyricWindow, true);
             }
 
             // non-custom positioned windows are fullscreen
             if (!QueleaProperties.get().isProjectorModeCoords()) {
                 if (QueleaProperties.get().getProjectorScreen() == -1) {
-                    fiLyricWindow.hide();
+                    QueleaApp.get().getMainWindow().setProjectionShowing(fiLyricWindow, false);
                 } else {
                     fiLyricWindow.setFullScreenAlwaysOnTop(true);
                 }
