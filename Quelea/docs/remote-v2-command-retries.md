@@ -1,5 +1,7 @@
 # Remote v2 command retries
 
+For endpoints and client examples, see the [remote v2 API reference](remote-v2-api.md).
+
 An authenticated control client may send an `Idempotency-Key` header on a
 mutating request. Use a unique value for each logical command: 1–128 ASCII
 letters, digits, hyphens or underscores. To retry a request whose response was

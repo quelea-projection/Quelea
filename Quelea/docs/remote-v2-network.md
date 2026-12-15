@@ -1,5 +1,7 @@
 # Remote v2 network security
 
+For endpoints and client examples, see the [remote v2 API reference](remote-v2-api.md).
+
 Remote v2 is intended for a trusted local network. Its HTTP and WebSocket
 connections are not encrypted. Someone who can observe network traffic may
 capture a pairing token and use the permissions of that device, including
