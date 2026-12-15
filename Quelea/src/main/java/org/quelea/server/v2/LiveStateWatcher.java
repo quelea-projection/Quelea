@@ -50,6 +50,7 @@ final class LiveStateWatcher {
 
     private final ListChangeListener<IndexedDisplayable> scheduleListener = change -> scheduleChanged();
     private Displayable lastLive;
+    private String lastLiveItemId;
     private boolean settleScheduled;
     private String lastSectionItem;
     private int lastSectionIndex = Integer.MIN_VALUE;
@@ -135,6 +136,7 @@ final class LiveStateWatcher {
         });
 
         lastLive = lp.getDisplayable();
+        lastLiveItemId = reader.liveItemId();
     }
 
     private void scheduleMedia() {
@@ -148,7 +150,7 @@ final class LiveStateWatcher {
         mediaScheduled = false;
         LiveState.Media media = reader.media();
         RemoteEvent.MediaChanged event = new RemoteEvent.MediaChanged(
-                ids.idFor(mainPanel.getLivePanel().getDisplayable()),
+                reader.liveItemId(),
                 media == null ? null : new LiveState.Media(media.kind(), media.playing(), media.loop(), null));
         if (!event.equals(lastMedia)) {
             lastMedia = event;
@@ -179,10 +181,12 @@ final class LiveStateWatcher {
     private void liveChanged(Displayable d) {
         // setDisplayable is also called when the same item is shown again,
         // for example to jump to a section: only a new item is a live.item.
-        if (d != lastLive) {
+        String itemId = reader.liveItemId();
+        if (d != lastLive || !Objects.equals(itemId, lastLiveItemId)) {
             lastLive = d;
+            lastLiveItemId = itemId;
             bus.publish(new RemoteEvent.LiveItemChanged(
-                    ids.idFor(d),
+                    itemId,
                     ItemText.title(d),
                     ItemTypes.of(d),
                     reader.sectionCount(),
@@ -196,14 +200,14 @@ final class LiveStateWatcher {
 
     private void publishSection() {
         Displayable live = mainPanel.getLivePanel().getDisplayable();
-        if (live != lastLive) {
+        String itemId = reader.liveItemId();
+        if (live != lastLive || !Objects.equals(itemId, lastLiveItemId)) {
             // A new item is being loaded and its list fires selection events
             // before LivePanel reports the item. liveChanged publishes the
             // section right after live.item, so clients never see a section
             // of an item they have not been told about.
             return;
         }
-        String itemId = ids.idFor(live);
         int index = reader.sectionIndex();
         if (index == lastSectionIndex && Objects.equals(itemId, lastSectionItem)) {
             return;
@@ -230,6 +234,7 @@ final class LiveStateWatcher {
     private void scheduleSettled() {
         settleScheduled = false;
         ids.retainOnly(reader.displayablesInUse());
+        ids.retainOccurrences(reader.occurrencesInUse());
         bus.publish(new RemoteEvent.ScheduleChanged(scheduleRevision.get()));
     }
 }

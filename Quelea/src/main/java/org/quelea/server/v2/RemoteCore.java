@@ -48,7 +48,7 @@ public final class RemoteCore {
         LiveStateWatcher watcher = new LiveStateWatcher(window.getMainPanel(), window.getMainToolbar(), ids, bus,
                 notices);
         FxCall.fx().run(watcher::install);
-        QueleaControl control = new FxQueleaControl(window.getMainPanel(), window.getMainToolbar(), ids,
+        QueleaControl control = new FxQueleaControl(window.getMainPanel(), window.getMainToolbar(),
                 watcher.reader(), watcher::scheduleRevision, FxCall.fx(), notices);
         return new RemoteCore(control, bus);
     }

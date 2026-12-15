@@ -192,7 +192,8 @@ public class ScheduleList extends StackPane {
                                     widthProperty(), paddingProperty()));
                             setGraphic(scheduleListNode);
                             setText(null);
-                            scheduleListNode.setLive(item.equals(QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getDisplayable()));
+                            scheduleListNode.setLive(QueleaApp.get().getMainWindow().getMainPanel()
+                                    .getLivePanel().showsScheduleItem(indexedDisplayable));
                             if (item instanceof SongDisplayable || item instanceof BiblePassage || item instanceof TimerDisplayable) {
                                 setContextMenu(new SchedulePopupMenu(item));
                             }
@@ -258,12 +259,21 @@ public class ScheduleList extends StackPane {
         return -1;
     }
 
+    /** Find a schedule occurrence, including after it has been replaced. */
+    public int indexOfOccurrence(IndexedDisplayable occurrence) {
+        if (occurrence == null) return -1;
+        for (int i = 0; i < getItems().size(); i++) {
+            if (getItems().get(i).occurrenceId().equals(occurrence.occurrenceId())) return i;
+        }
+        return -1;
+    }
+
     /** Replace a particular schedule occurrence, even if equal items are present. */
     public int replaceItem(IndexedDisplayable original, Displayable replacement) {
         if (original == null) return -1;
         for (int i = 0; i < getItems().size(); i++) {
             if (getItems().get(i) == original) {
-                getItems().set(i, new IndexedDisplayable(replacement, i));
+                getItems().set(i, original.withDisplayable(replacement, i));
                 return i;
             }
         }
@@ -519,7 +529,8 @@ public class ScheduleList extends StackPane {
                     }
                 }
             }
-            lastAdded = new IndexedDisplayable(dragged.displayable(), position);
+            lastAdded = original == null ? new IndexedDisplayable(dragged.displayable(), position)
+                    : original.withDisplayable(dragged.displayable(), position);
             items.add(position++, lastAdded);
         }
         recalculateDisplayableIndexes();
@@ -528,7 +539,7 @@ public class ScheduleList extends StackPane {
         listView.requestFocus();
         IndexedDisplayable selected = lastAdded;
         Platform.runLater(() -> {
-            QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().setDisplayable(selected.displayable(), 0);
+            QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().setScheduleItem(selected, 0);
             QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().refresh();
         });
         return true;
@@ -727,10 +738,15 @@ public class ScheduleList extends StackPane {
     public void removeCurrentItem() {
         int selectedIndex = listView.selectionModelProperty().get().getSelectedIndex();
         if (selectedIndex != -1) {
-            Displayable d = listView.selectionModelProperty().get().getSelectedItem().displayable();
-            Displayable live = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getDisplayable();
-            if ((d == live || listView.getItems().size() == 1) && QueleaProperties.get().getClearLiveOnRemove()) {
-                QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().removeDisplayable();
+            IndexedDisplayable selected = listView.getItems().get(selectedIndex);
+            Displayable d = selected.displayable();
+            var livePanel = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel();
+            var previewPanel = QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel();
+            long occurrences = getItems().stream().filter(item -> item.displayable() == d).count();
+            boolean isLive = livePanel.showsScheduleItem(selected)
+                    || (livePanel.getScheduleItem() == null && livePanel.getDisplayable() == d && occurrences == 1);
+            if (isLive && QueleaProperties.get().getClearLiveOnRemove()) {
+                livePanel.removeDisplayable();
                 WordDrawer drawer;
                 if (QueleaApp.get().getProjectionWindow().getCanvas().isStageView()) {
                     drawer = new StageDrawer();
@@ -740,13 +756,14 @@ public class ScheduleList extends StackPane {
                 drawer.setCanvas(QueleaApp.get().getProjectionWindow().getCanvas());
                 drawer.setTheme(ThemeDTO.DEFAULT_THEME);
             }
-            Displayable preview = QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().getDisplayable();
-            if (d == preview) {
-                QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().removeDisplayable();
+            boolean isPreview = previewPanel.showsScheduleItem(selected)
+                    || (previewPanel.getScheduleItem() == null && previewPanel.getDisplayable() == d && occurrences == 1);
+            if (isPreview) {
+                previewPanel.removeDisplayable();
             }
             if (d == null) {
                 LOGGER.log(Level.WARNING, "Tried to remove null from schedule?");
-            } else {
+            } else if (occurrences == 1 && livePanel.getDisplayable() != d && previewPanel.getDisplayable() != d) {
                 d.dispose();
             }
             listView.itemsProperty().get().remove(selectedIndex);

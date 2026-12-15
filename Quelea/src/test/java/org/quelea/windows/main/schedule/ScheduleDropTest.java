@@ -363,11 +363,13 @@ public class ScheduleDropTest {
             SongDisplayable c = song("C");
             add(a, b, c);
             SongDisplayableList payload = roundTrip(new SongDisplayableList(list.getItems().get(2)));
+            var originalId = list.getItems().get(2).occurrenceId();
             SongDisplayable transferred = (SongDisplayable) payload.getSongDisplayables().getFirst().displayable();
             ClipboardContent content = new ClipboardContent();
             content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, payload);
             dropAt(content, 0, 0.25);
             assertOrder(transferred, a, b);
+            Assertions.assertEquals(originalId, list.getItems().get(0).occurrenceId());
             assertSelected(0, transferred);
             assertScheduleOrder(transferred, a, b);
         });

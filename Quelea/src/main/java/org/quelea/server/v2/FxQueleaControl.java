@@ -83,18 +83,16 @@ final class FxQueleaControl implements QueleaControl {
 
     private final MainPanel mainPanel;
     private final MainToolbar toolbar;
-    private final ItemIds ids;
     private final LiveReader reader;
     private final LongSupplier scheduleRevision;
     private final FxCall fx;
     private final NoticeReader notices;
 
-    FxQueleaControl(MainPanel mainPanel, MainToolbar toolbar, ItemIds ids, LiveReader reader,
+    FxQueleaControl(MainPanel mainPanel, MainToolbar toolbar, LiveReader reader,
             LongSupplier scheduleRevision, FxCall fx, NoticeReader notices) {
         this.notices = notices;
         this.mainPanel = mainPanel;
         this.toolbar = toolbar;
-        this.ids = ids;
         this.reader = reader;
         this.scheduleRevision = scheduleRevision;
         this.fx = fx;
@@ -222,7 +220,7 @@ final class FxQueleaControl implements QueleaControl {
             if (size == 0) {
                 return;
             }
-            int current = liveIndex(schedule);
+            int current = liveIndex();
             goLiveAt(schedule, Math.min(current + 1, size - 1));
         });
     }
@@ -234,7 +232,7 @@ final class FxQueleaControl implements QueleaControl {
             if (schedule.getItems().isEmpty()) {
                 return;
             }
-            int current = liveIndex(schedule);
+            int current = liveIndex();
             goLiveAt(schedule, Math.max(current - 1, 0));
         });
     }
@@ -350,6 +348,10 @@ final class FxQueleaControl implements QueleaControl {
             if (!(schedule.getItems().get(index).displayable() instanceof SongDisplayable song)) {
                 throw new IllegalArgumentException("Only songs can be transposed");
             }
+            IndexedDisplayable original = schedule.getItems().get(index);
+            boolean wasLive = itemId.equals(reader.liveItemId());
+            boolean wasPreview = mainPanel.getPreviewPanel().getScheduleItem() != null
+                    && original.occurrenceId().equals(mainPanel.getPreviewPanel().getScheduleItem().occurrenceId());
             SongDisplayable copy = new SongDisplayable(song);
             // The copy lives in this schedule only and is never saved to
             // the song database, so the song keeps its key elsewhere.
@@ -357,15 +359,15 @@ final class FxQueleaControl implements QueleaControl {
             String newKey = SongTransposer.transposeKey(song.getKey(), semitones);
             copy.setKey(newKey);
             copy.setLyrics(SongTransposer.transposeLyrics(song.getLyrics(true, true, false), newKey, semitones));
-            ids.transfer(song, copy);
-            schedule.getItems().set(index, new IndexedDisplayable(copy, index));
+            schedule.replaceItem(original, copy);
+            IndexedDisplayable replacement = schedule.getItems().get(index);
 
             LivePanel live = mainPanel.getLivePanel();
-            if (live.getDisplayable() == song) {
-                live.setDisplayable(copy, Math.max(0, reader.sectionIndex()));
+            if (wasLive) {
+                live.setScheduleItem(replacement, Math.max(0, reader.sectionIndex()));
             }
-            if (mainPanel.getPreviewPanel().getDisplayable() == song) {
-                mainPanel.getPreviewPanel().setDisplayable(copy, 0);
+            if (wasPreview) {
+                mainPanel.getPreviewPanel().setScheduleItem(replacement, 0);
             }
             return new ScheduleChange(itemId, reader.schedule());
         });
@@ -754,14 +756,8 @@ final class FxQueleaControl implements QueleaControl {
         mainPanel.getPreviewPanel().goLive();
     }
 
-    private int liveIndex(ScheduleList schedule) {
-        Displayable live = mainPanel.getLivePanel().getDisplayable();
-        for (int i = 0; i < schedule.getItems().size(); i++) {
-            if (schedule.getItems().get(i).displayable() == live) {
-                return i;
-            }
-        }
-        return -1;
+    private int liveIndex() {
+        return reader.indexOfId(reader.liveItemId());
     }
 
     private int requireIndex(String itemId) {

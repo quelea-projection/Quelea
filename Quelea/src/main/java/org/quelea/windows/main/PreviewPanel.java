@@ -59,8 +59,13 @@ public class PreviewPanel extends LivePreviewPanel {
         liveButton.setTooltip(new Tooltip(LabelGrabber.INSTANCE.getLabel("go.live.text") + " ("
                 + LabelGrabber.INSTANCE.getLabel("space.key") + ")"));
         liveButton.setOnAction(t -> {
-            QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().setDisplayable(getDisplayable(),
-                    ((ContainedPanel) getCurrentPane()).getCurrentIndex());
+            LivePanel live = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel();
+            int index = ((ContainedPanel) getCurrentPane()).getCurrentIndex();
+            if (getScheduleItem() == null) {
+                live.setDisplayable(getDisplayable(), index);
+            } else {
+                live.setScheduleItem(getScheduleItem(), index);
+            }
             QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getCurrentPane().requestFocus();
             ListView<?> list = QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel()
                     .getScheduleList().getListView();

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.List;
+import org.quelea.data.displayable.IndexedDisplayable;
 import org.junit.jupiter.api.Test;
 
 class ItemIdsTest {
@@ -76,5 +77,25 @@ class ItemIdsTest {
         ids.retainOnly(List.of(new FakeDisplayable("same")));
 
         assertNull(ids.find(id));
+    }
+
+    @Test
+    void sharedDisplayableHasDistinctStableOccurrenceIds() {
+        ItemIds ids = new ItemIds();
+        FakeDisplayable song = new FakeDisplayable("Song");
+        IndexedDisplayable first = new IndexedDisplayable(song, 0);
+        IndexedDisplayable second = new IndexedDisplayable(song, 1);
+        String firstId = ids.idForOccurrence(first);
+        String secondId = ids.idForOccurrence(second);
+        assertNotEquals(firstId, secondId);
+        assertNotEquals(firstId, ids.idFor(song));
+
+        first.setIndex(1);
+        second.setIndex(0);
+        IndexedDisplayable edited = second.withDisplayable(new FakeDisplayable("Edited"), 0);
+        assertEquals(secondId, ids.idForOccurrence(edited));
+        ids.retainOccurrences(List.of(edited));
+        assertEquals(secondId, ids.idForOccurrence(edited));
+        assertNotEquals(firstId, ids.idForOccurrence(first));
     }
 }

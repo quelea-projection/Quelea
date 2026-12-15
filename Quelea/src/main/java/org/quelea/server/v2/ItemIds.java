@@ -22,20 +22,24 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.UUID;
 import org.quelea.data.displayable.Displayable;
+import org.quelea.data.displayable.IndexedDisplayable;
 
 /**
  * Gives each schedule item an id that stays the same while Quelea runs, even
  * when the item is moved. v1 addresses items by position, so two clients
  * moving items at the same time could act on the wrong one.
  * <p>
- * Ids follow the displayable object, not its position or its
- * {@code equals}: moving an item by drag and drop wraps the same displayable
- * in a new list entry, and two copies of one song are still two items.
+ * Schedule IDs follow occurrences, including when a row is replaced or
+ * moved. Displayables outside the schedule have separate IDs.
  */
 public final class ItemIds {
 
     private final Map<Displayable, String> ids = new IdentityHashMap<>();
+    private final Map<UUID, String> occurrences = new HashMap<>();
     private long next = 1;
 
     /**
@@ -54,6 +58,21 @@ public final class ItemIds {
             ids.put(displayable, id);
         }
         return id;
+    }
+
+    /** Return the stable ID for a schedule occurrence. */
+    public synchronized String idForOccurrence(IndexedDisplayable item) {
+        if (item == null) return null;
+        return occurrences.computeIfAbsent(item.occurrenceId(), ignored -> "it_" + next++);
+    }
+
+    /** Forget removed occurrences once the schedule has finished changing. */
+    public synchronized void retainOccurrences(Collection<IndexedDisplayable> keep) {
+        Set<UUID> retained = new HashSet<>();
+        for (IndexedDisplayable item : keep) {
+            if (item != null) retained.add(item.occurrenceId());
+        }
+        occurrences.keySet().retainAll(retained);
     }
 
     /**

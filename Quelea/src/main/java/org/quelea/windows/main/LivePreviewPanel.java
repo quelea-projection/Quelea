@@ -67,6 +67,8 @@ public abstract class LivePreviewPanel extends BorderPane {
     private static final Logger LOGGER = LoggerUtils.getLogger();
     private final Set<DisplayStage> windows = new HashSet<>();
     private Displayable displayable;
+    private IndexedDisplayable scheduleItem;
+    private IndexedDisplayable nextScheduleItem;
     private final CardPane<AbstractPanel> cardPanel = new CardPane<>();
     private static final String LYRICS_LABEL = "LYRICS";
     private static final String IMAGE_LABEL = "IMAGE";
@@ -127,7 +129,16 @@ public abstract class LivePreviewPanel extends BorderPane {
             if (songs != null) {
                 final List<IndexedDisplayable> displayables = songs.getSongDisplayables();
                 if (!displayables.isEmpty()) {
-                    setDisplayable(displayables.get(0).displayable(), 0);
+                    IndexedDisplayable dragged = displayables.get(0);
+                    IndexedDisplayable occurrence = QueleaApp.get().getMainWindow().getMainPanel()
+                            .getSchedulePanel().getScheduleList().getItems().stream()
+                            .filter(item -> item.occurrenceId().equals(dragged.occurrenceId()))
+                            .findFirst().orElse(null);
+                    if (occurrence == null) {
+                        setDisplayable(dragged.displayable(), 0);
+                    } else {
+                        setScheduleItem(occurrence, 0);
+                    }
                 }
             }
             event.consume();
@@ -217,7 +228,11 @@ public abstract class LivePreviewPanel extends BorderPane {
             SongDisplayable song = (SongDisplayable) displayable;
             quickEditDialog.setSongSection(song, index);
             quickEditDialog.show();
-            setDisplayable(song, getIndex());
+            if (scheduleItem == null) {
+                setDisplayable(song, getIndex());
+            } else {
+                setScheduleItem(scheduleItem, getIndex());
+            }
         }
     }
 
@@ -244,6 +259,7 @@ public abstract class LivePreviewPanel extends BorderPane {
      */
     public void removeDisplayable() {
         displayable = null;
+        scheduleItem = null;
         if (PRESENTATION_LABEL.equals(currentLabel)) {
             presentationPanel.showDisplayable(null, 0);
         }
@@ -380,6 +396,7 @@ public abstract class LivePreviewPanel extends BorderPane {
      */
     public void setDisplayable(final Displayable displayable, final int index) {
         Utils.checkFXThread();
+        scheduleItem = nextScheduleItem;
         if (!(this.displayable instanceof TextDisplayable && displayable instanceof TextDisplayable)) {
             lyricsPanel.removeCurrentDisplayable();
         }
@@ -471,8 +488,33 @@ public abstract class LivePreviewPanel extends BorderPane {
      */
     public void refresh() {
         if (getDisplayable() != null) {
-            setDisplayable(getDisplayable(), getIndex());
+            if (scheduleItem == null) {
+                setDisplayable(getDisplayable(), getIndex());
+            } else {
+                setScheduleItem(scheduleItem, getIndex());
+            }
         }
+    }
+
+    /** Show a particular schedule occurrence, even if its displayable is shared. */
+    public void setScheduleItem(IndexedDisplayable item, int index) {
+        nextScheduleItem = item;
+        try {
+            setDisplayable(item == null ? null : item.displayable(), index);
+        } finally {
+            nextScheduleItem = null;
+        }
+    }
+
+    /** The schedule occurrence being displayed, or null for an external preview. */
+    public IndexedDisplayable getScheduleItem() {
+        return scheduleItem;
+    }
+
+    /** Whether this panel shows this particular schedule occurrence. */
+    public boolean showsScheduleItem(IndexedDisplayable item) {
+        IndexedDisplayable current = getScheduleItem();
+        return item != null && current != null && item.occurrenceId().equals(current.occurrenceId());
     }
 
     /**
