@@ -19,10 +19,12 @@ package org.quelea.server.v2;
 
 import java.time.Duration;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import javafx.application.Platform;
 
@@ -33,8 +35,8 @@ import javafx.application.Platform;
  * also hang every remote client.
  * <p>
  * A task that has not started when the timeout expires is cancelled and will
- * not run later, so a timed-out command never takes effect behind the
- * caller's back.
+ * not run later. A task that has started cannot safely be cancelled and may
+ * still finish after the caller times out.
  */
 public final class FxCall {
 
@@ -92,13 +94,24 @@ public final class FxCall {
                 throw new CallException(ex);
             }
         }
-        FutureTask<T> future = new FutureTask<>(task);
-        fxExecutor.execute(future);
+        CompletableFuture<Void> finished = new CompletableFuture<>();
+        FutureTask<T> future = new FutureTask<>(task) {
+            @Override protected void done() { finished.complete(null); }
+        };
+        // Claiming the task and cancelling it must be atomic. FutureTask's
+        // cancel(false) can report success even after its callable has begun.
+        AtomicInteger state = new AtomicInteger(0); // 0 queued, 1 started, 2 cancelled
+        fxExecutor.execute(() -> {
+            if (state.compareAndSet(0, 1)) {
+                future.run();
+            }
+        });
         try {
             return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.TimeoutException ex) {
-            future.cancel(false);
-            throw new TimeoutException(timeout);
+            boolean cancelledBeforeStart = state.compareAndSet(0, 2);
+            if (cancelledBeforeStart) future.cancel(false);
+            throw new TimeoutException(timeout, !cancelledBeforeStart, finished);
         } catch (ExecutionException ex) {
             Throwable cause = ex.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -109,9 +122,10 @@ public final class FxCall {
             }
             throw new CallException(cause);
         } catch (InterruptedException ex) {
-            future.cancel(false);
+            boolean cancelledBeforeStart = state.compareAndSet(0, 2);
+            if (cancelledBeforeStart) future.cancel(false);
             Thread.currentThread().interrupt();
-            throw new CallException(ex);
+            throw new InterruptedCallException(ex, !cancelledBeforeStart, finished);
         }
     }
 
@@ -130,18 +144,48 @@ public final class FxCall {
     }
 
     /**
-     * Thrown when the FX thread did not run a task within the timeout.
+     * Thrown when the FX thread did not finish a task within the timeout.
      */
     public static final class TimeoutException extends RuntimeException {
 
+        private final boolean started;
+        private final CompletableFuture<Void> finished;
+
         TimeoutException(Duration timeout) {
-            super("The JavaFX thread did not respond within " + timeout.toMillis() + " ms");
+            this(timeout, false, CompletableFuture.completedFuture(null));
         }
+
+        TimeoutException(Duration timeout, boolean started, CompletableFuture<Void> finished) {
+            super("The JavaFX thread did not respond within " + timeout.toMillis() + " ms");
+            this.started = started;
+            this.finished = finished;
+        }
+
+        /** Whether the task may still complete after this exception. */
+        public boolean started() {
+            return started;
+        }
+
+        CompletableFuture<Void> finished() { return finished; }
+    }
+
+    /** An interrupted wait may also leave an already-started command running. */
+    public static final class InterruptedCallException extends RuntimeException {
+        private final boolean started;
+        private final CompletableFuture<Void> finished;
+
+        InterruptedCallException(InterruptedException cause, boolean started, CompletableFuture<Void> finished) {
+            super(cause);
+            this.started = started;
+            this.finished = finished;
+        }
+
+        boolean started() { return started; }
+        CompletableFuture<Void> finished() { return finished; }
     }
 
     /**
-     * Wraps a checked exception thrown by a task, or an interruption while
-     * waiting for it.
+     * Wraps a checked exception thrown by a task.
      */
     public static final class CallException extends RuntimeException {
 

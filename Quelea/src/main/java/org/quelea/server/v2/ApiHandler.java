@@ -53,6 +53,7 @@ final class ApiHandler extends Handler.Abstract {
     private final QueleaControl control;
     private final DeviceAuth auth;
     private final List<Route> routes = new ArrayList<>();
+    private final CommandDeduplicator commands = new CommandDeduplicator();
 
     ApiHandler(QueleaControl control, DeviceAuth auth, PairingService pairing, RemoteApiServer.Config config) {
         this.control = control;
@@ -266,14 +267,36 @@ final class ApiHandler extends Handler.Abstract {
     /**
      * One request being handled.
      */
-    private record Call(Request request, Matcher match, DeviceAuth.Device device) {
+    private static final class Call {
+        private final Request request;
+        private final Matcher match;
+        private final DeviceAuth.Device device;
+        private String rawBody;
+
+        Call(Request request, Matcher match, DeviceAuth.Device device) {
+            this.request = request;
+            this.match = match;
+            this.device = device;
+        }
+
+        Request request() { return request; }
+        Matcher match() { return match; }
+        DeviceAuth.Device device() { return device; }
+
+        String rawBody() {
+            if (rawBody == null) {
+                try {
+                    rawBody = Content.Source.asString(request, StandardCharsets.UTF_8);
+                    if (rawBody == null) rawBody = "";
+                } catch (IOException ex) {
+                    throw ApiException.badRequest("Could not read the request body");
+                }
+            }
+            return rawBody;
+        }
 
         JsonObject body() {
-            try {
-                return Json.object(Content.Source.asString(request, StandardCharsets.UTF_8));
-            } catch (IOException ex) {
-                throw ApiException.badRequest("Could not read the request body");
-            }
+            return Json.object(rawBody());
         }
 
         String query(String name) {
@@ -346,8 +369,10 @@ final class ApiHandler extends Handler.Abstract {
             ApiException bad = ApiException.badRequest(ex.getMessage());
             status = bad.getStatus();
             body = Json.error(bad);
-        } catch (FxCall.TimeoutException ex) {
-            ApiException unavailable = ApiException.unavailable("Quelea is not responding");
+        } catch (FxCall.TimeoutException | FxCall.InterruptedCallException ex) {
+            ApiException unavailable = "GET".equals(request.getMethod())
+                    ? ApiException.unavailable("Quelea is not responding")
+                    : CommandDeduplicator.outcomeUnknown("The command may have taken effect; check the current state before retrying");
             status = unavailable.getStatus();
             body = Json.error(unavailable);
         } catch (RuntimeException ex) {
@@ -381,7 +406,21 @@ final class ApiHandler extends Handler.Abstract {
                     throw ApiException.forbidden();
                 }
             }
-            return route.action().run(new Call(request, match, device));
+            Call call = new Call(request, match, device);
+            String key = request.getHeaders().get("Idempotency-Key");
+            if (key == null) {
+                return route.action().run(call);
+            }
+            // Uploads are streamed and pairing/unpairing has separate token
+            // semantics; never silently promise replay safety for them.
+            if (route.scope() != Scope.CONTROL || "GET".equals(route.method())
+                    || ("PUT".equals(route.method()) && path.matches("/library/(images|videos|documents)"))) {
+                throw ApiException.badRequest("Idempotency-Key is not supported for this endpoint");
+            }
+            String query = request.getHttpURI().getQuery();
+            String fingerprint = request.getMethod() + "\n" + path + "\n"
+                    + (query == null ? "" : query) + "\n" + call.rawBody();
+            return commands.execute(device.id(), key, fingerprint, () -> route.action().run(call));
         }
         if (pathKnown) {
             throw ApiException.methodNotAllowed(request.getMethod());

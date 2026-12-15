@@ -72,11 +72,18 @@ class RemoteApiServerTest {
     }
 
     private HttpResponse<String> send(String method, String path, String token, String body) throws Exception {
+        return send(method, path, token, body, null);
+    }
+
+    private HttpResponse<String> send(String method, String path, String token, String body, String key) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + server.getPort() + path))
                 .timeout(Duration.ofSeconds(5))
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
+        }
+        if (key != null) {
+            request.header("Idempotency-Key", key);
         }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -140,6 +147,84 @@ class RemoteApiServerTest {
 
         assertEquals(List.of("next", "previous", "nextItem", "previousItem", "gotoSection 2",
                 "setScreen null true null", "setRecording true", "goLive it_2"), control.calls);
+    }
+
+    @Test
+    void keyedCommandsAreReplayedOnlyForTheSameRequest() throws Exception {
+        HttpResponse<String> first = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");
+        HttpResponse<String> retry = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");
+        assertEquals(200, first.statusCode());
+        assertEquals(first.body(), retry.body());
+        assertEquals(List.of("next"), control.calls);
+        HttpResponse<String> changed = send("POST", "/api/v2/live/prev", CONTROL_TOKEN, null, "request-1");
+        assertEquals(409, changed.statusCode());
+        assertEquals("idempotency_conflict", errorCode(changed));
+        assertEquals("idempotency_conflict", errorCode(send("POST", "/api/v2/live/next?x=1", CONTROL_TOKEN, null, "request-1")));
+        assertEquals("idempotency_conflict", errorCode(send("POST", "/api/v2/live/next", CONTROL_TOKEN, "{}", "request-1")));
+        assertEquals(403, send("POST", "/api/v2/live/next", VIEW_TOKEN, null, "request-1").statusCode());
+        assertEquals(400, send("PUT", "/api/v2/library/images?name=a.jpg", CONTROL_TOKEN, "x", "request-2").statusCode());
+        assertEquals(400, send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "bad.key").statusCode());
+        assertEquals(List.of("next"), control.calls);
+        assertEquals(200, send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-2").statusCode());
+        assertEquals(List.of("next", "next"), control.calls);
+    }
+
+    @Test
+    void timedOutCommandReportsUnknownOutcomeAndDoesNotRunAgainOnRetry() throws Exception {
+        control.timeOut = true;
+        HttpResponse<String> first = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");
+        assertEquals(503, first.statusCode());
+        assertEquals("outcome_unknown", errorCode(first));
+        HttpResponse<String> retry = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");
+        assertEquals(503, retry.statusCode());
+        assertEquals("outcome_unknown", errorCode(retry));
+        assertEquals(List.of("next"), control.calls);
+    }
+
+    @Test
+    void retryIsProtectedWhileTimedOutFxCommandIsStillRunning() throws Exception {
+        var fxThread = Executors.newSingleThreadExecutor();
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var changes = new java.util.concurrent.atomic.AtomicInteger();
+        FxCall fx = new FxCall(fxThread, () -> false);
+        QueleaControl delayed = (QueleaControl) java.lang.reflect.Proxy.newProxyInstance(
+                QueleaControl.class.getClassLoader(), new Class<?>[]{QueleaControl.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("next")) {
+                        return fx.call(() -> {
+                            started.countDown();
+                            release.await();
+                            changes.incrementAndGet();
+                            return control.getState();
+                        }, Duration.ofMillis(300));
+                    }
+                    try {
+                        return method.invoke(control, args);
+                    } catch (java.lang.reflect.InvocationTargetException ex) {
+                        throw ex.getCause();
+                    }
+                });
+        try {
+            server.stop();
+            server = new RemoteApiServer(new RemoteApiServer.Config(0, true, "test", null), delayed, bus, AUTH, null);
+            server.start();
+            HttpResponse<String> first = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");
+            assertTrue(started.await(1, TimeUnit.SECONDS));
+            assertEquals(503, first.statusCode());
+            assertEquals("outcome_unknown", errorCode(first));
+            HttpResponse<String> pending = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");
+            assertEquals(409, pending.statusCode());
+            assertEquals("command_in_progress", errorCode(pending));
+            release.countDown();
+            fxThread.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            assertEquals("outcome_unknown", errorCode(send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1")));
+            assertEquals(1, changes.get());
+            assertEquals(200, send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-2").statusCode());
+            assertEquals(2, changes.get());
+        } finally {
+            release.countDown();
+            fxThread.shutdownNow();
+        }
     }
 
     @Test

@@ -119,6 +119,8 @@ const TEXTS = {
     'conn.offline': 'Not connected',
     'error.changed': 'Someone else changed the schedule first. Showing the latest version.',
     'error.unavailable': 'Quelea is not responding.',
+    'error.uncertain': 'The action may still complete. Check the current state before trying again.',
+    'error.pending': 'The previous action is still running. Check the current state before trying again.',
     'error.network': 'Could not reach Quelea.',
     'error.revoked': 'This browser was unpaired in Quelea.',
     'type.song': 'Song', 'type.bible': 'Bible', 'type.presentation': 'Presentation', 'type.pdf': 'PDF',
@@ -233,6 +235,8 @@ const TEXTS = {
     'conn.offline': 'Inte ansluten',
     'error.changed': 'Någon annan hann ändra schemat först. Visar den senaste versionen.',
     'error.unavailable': 'Quelea svarar inte.',
+    'error.uncertain': 'Åtgärden kan fortfarande slutföras. Kontrollera läget innan du försöker igen.',
+    'error.pending': 'Den föregående åtgärden pågår fortfarande. Kontrollera läget innan du försöker igen.',
     'error.network': 'Kunde inte nå Quelea.',
     'error.revoked': 'Den här webbläsaren avparades i Quelea.',
     'type.song': 'Sång', 'type.bible': 'Bibel', 'type.presentation': 'Presentation', 'type.pdf': 'PDF',
@@ -312,11 +316,20 @@ async function request(method, path, body, raw) {
   const headers = {};
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const command = token && method !== 'GET' && !path.startsWith('/pair') && path !== '/devices/me';
+  if (command && globalThis.crypto && globalThis.crypto.getRandomValues) {
+    try {
+      const bytes = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(bytes);
+      headers['Idempotency-Key'] = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { /* The command can still be sent without a retry key. */ }
+  }
   let response;
   try {
     response = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (e) {
-    throw new ApiError(0, 'network', t('error.network'));
+    throw command ? new ApiError(0, 'outcome_unknown', t('error.uncertain'))
+      : new ApiError(0, 'network', t('error.network'));
   }
   if (response.status === 401 && token && !path.startsWith('/pair')) {
     // The token is no longer valid: revoked in Quelea.
@@ -331,9 +344,15 @@ async function request(method, path, body, raw) {
       code = error.code;
       message = error.message;
     } catch (e) { /* not JSON */ }
+    if (command && response.status >= 500 && code !== 'idempotency_full') code = 'outcome_unknown';
     throw new ApiError(response.status, code, message);
   }
-  return raw ? response.blob() : response.json();
+  try {
+    return raw ? await response.blob() : await response.json();
+  } catch (e) {
+    throw command ? new ApiError(0, 'outcome_unknown', t('error.uncertain'))
+      : new ApiError(0, 'network', t('error.network'));
+  }
 }
 
 const api = {
@@ -354,6 +373,11 @@ async function run(action) {
       loadSchedule();
     } else if (e.code === 'unavailable') {
       toast(t('error.unavailable'));
+    } else if (e.code === 'outcome_unknown' || e.code === 'command_in_progress') {
+      toast(t(e.code === 'outcome_unknown' ? 'error.uncertain' : 'error.pending'));
+      // The action may finish later; WebSocket updates will also refresh it.
+      api.get('/state').then(applyState).catch(() => {});
+      api.get('/schedule').then(value => { schedule = value; renderSchedule(); }).catch(() => {});
     } else if (e.status !== 401) {
       toast(e.message || t('error.network'));
     }
@@ -714,9 +738,10 @@ function uploadFile(kind, file, onProgress) {
       let body = null;
       try { body = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
       if (xhr.status === 200) resolve(body);
+      else if (xhr.status >= 500) reject(new Error(t('error.uncertain')));
       else reject(new Error(body && body.error ? body.error.message : 'HTTP ' + xhr.status));
     };
-    xhr.onerror = () => reject(new Error(t('error.network')));
+    xhr.onerror = () => reject(new Error(t('error.uncertain')));
     xhr.send(file);
   });
 }

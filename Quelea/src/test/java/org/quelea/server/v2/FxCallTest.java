@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -57,12 +58,36 @@ class FxCallTest {
         });
         AtomicBoolean ran = new AtomicBoolean();
 
-        assertThrows(FxCall.TimeoutException.class,
+        FxCall.TimeoutException timeout = assertThrows(FxCall.TimeoutException.class,
                 () -> offFxThread().call(() -> ran.getAndSet(true), Duration.ofMillis(50)));
+        assertFalse(timeout.started());
 
         fxThread.shutdown();
         assertTrue(fxThread.awaitTermination(5, TimeUnit.SECONDS));
         assertFalse(ran.get(), "a timed-out command must not run later");
+    }
+
+    @Test
+    void aStartedTaskCanCompleteAfterTheCallerTimesOut() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean completed = new AtomicBoolean();
+        try {
+            FxCall.TimeoutException timeout = assertThrows(FxCall.TimeoutException.class, () ->
+                    offFxThread().call(() -> {
+                        started.countDown();
+                        release.await();
+                        completed.set(true);
+                        return null;
+                    }, Duration.ofMillis(500)));
+            assertTrue(started.await(1, TimeUnit.SECONDS));
+            assertTrue(timeout.started());
+        } finally {
+            release.countDown();
+            fxThread.shutdown();
+            assertTrue(fxThread.awaitTermination(5, TimeUnit.SECONDS));
+        }
+        assertTrue(completed.get(), "a running command may finish after its caller times out");
     }
 
     @Test
