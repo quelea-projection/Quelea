@@ -164,6 +164,11 @@ final class LiveReader {
         return new LiveSections(liveItemId(), sectionIndex(), sections);
     }
 
+    /** Read all public live fields in one uninterrupted FX-thread operation. */
+    PublicLive publicLive() {
+        return PublicLive.from(state(), sections(), translations(), LiveText.get(), bibleSlide());
+    }
+
     /**
      * @return the live song's translations of the live section, by
      * translation name; empty for anything else.

@@ -193,7 +193,7 @@ final class ApiHandler extends Handler.Abstract {
         route("DELETE", "/notices/(nt_[0-9]+)", Scope.CONTROL,
                 call -> control.removeNotice(call.match().group(1)));
         if (config.publicEnabled()) {
-            route("GET", "/public/live", null, call -> PublicLive.from(control));
+            route("GET", "/public/live", null, call -> control.getPublicLive());
             // The Bibles installed in Quelea, so the lyrics app can show a
             // passage in the reader's own translation.
             route("GET", "/public/bible/translations", null, call -> control.bibleTranslations());

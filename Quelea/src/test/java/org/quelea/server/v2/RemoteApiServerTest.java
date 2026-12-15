@@ -322,6 +322,37 @@ class RemoteApiServerTest {
     }
 
     @Test
+    void publicHttpAndWebSocketUseTheSameSnapshotOperation() throws Exception {
+        var snapshots = new java.util.concurrent.atomic.AtomicInteger();
+        PublicLive expected = new PublicLive("Captured title", "bible", 1, List.of("Captured verse"), null,
+                Map.of("French", List.of("Traduction")), "Live text",
+                new PublicLive.BibleSlide("Test Bible", "John 3:16", 43, List.of(new PublicLive.VerseRef(3, 16))),
+                false, true, false);
+        QueleaControl snapshotOnly = (QueleaControl) java.lang.reflect.Proxy.newProxyInstance(
+                QueleaControl.class.getClassLoader(), new Class<?>[]{QueleaControl.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getPublicLive")) {
+                        snapshots.incrementAndGet();
+                        return expected;
+                    }
+                    throw new AssertionError("Unexpected separate read: " + method.getName());
+                });
+        server.stop();
+        server = new RemoteApiServer(new RemoteApiServer.Config(0, true, "test", null), snapshotOnly, bus, AUTH, null);
+        server.start();
+        JsonObject httpSnapshot = json(send("GET", "/api/v2/public/live", null, null));
+        Connection connection = connect("/api/v2/public/ws", Map.of());
+        JsonObject socketSnapshot = connection.recorder().next().getAsJsonObject("data");
+        assertEquals(httpSnapshot, socketSnapshot);
+        assertEquals("Captured title", httpSnapshot.get("title").getAsString());
+        assertEquals("Captured verse", httpSnapshot.getAsJsonArray("lines").get(0).getAsString());
+        assertEquals("Traduction", httpSnapshot.getAsJsonObject("translations").getAsJsonArray("French").get(0).getAsString());
+        assertEquals(16, httpSnapshot.getAsJsonObject("bible").getAsJsonArray("verses").get(0).getAsJsonObject()
+                .get("verse").getAsInt());
+        assertTrue(httpSnapshot.get("black").getAsBoolean());
+        assertEquals(2, snapshots.get());
+    }
+
+    @Test
     void publicBibleVersesByBookNumber() throws Exception {
         JsonObject passage = json(send("GET", "/api/v2/public/bible/verses?translation=KJV&book=43&verses=3:16,3:17",
                 null, null));

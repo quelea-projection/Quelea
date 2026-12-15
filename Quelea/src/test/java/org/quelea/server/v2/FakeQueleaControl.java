@@ -85,7 +85,11 @@ final class FakeQueleaControl implements QueleaControl {
     @Override
     public LiveSections getLiveSections() {
         checkTimeout();
-        return new LiveSections("it_1", section, List.of(
+        return sectionsAt(section);
+    }
+
+    private LiveSections sectionsAt(int index) {
+        return new LiveSections("it_1", index, List.of(
                 new LiveSections.Section("Verse 1", List.of("Amazing grace", "how sweet the sound"), null),
                 new LiveSections.Section("Verse 2", List.of("'Twas grace"), List.of("G  C", "'Twas grace")),
                 new LiveSections.Section("Verse 3", List.of("Through many dangers"), null)));
@@ -107,8 +111,11 @@ final class FakeQueleaControl implements QueleaControl {
     }
 
     @Override
-    public java.util.Map<String, List<String>> getLiveTranslations() {
-        return section == 1 ? java.util.Map.of("Svenska", List.of("Det var nåd")) : java.util.Map.of();
+    public PublicLive getPublicLive() {
+        LiveState state = getState();
+        int index = state.sectionIndex();
+        var translations = index == 1 ? java.util.Map.of("Svenska", List.of("Det var nåd")) : java.util.Map.<String, List<String>>of();
+        return PublicLive.from(state, sectionsAt(index), translations, LiveText.get(), null);
     }
 
     @Override

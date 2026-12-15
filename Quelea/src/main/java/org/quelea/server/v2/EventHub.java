@@ -305,7 +305,7 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
             }
             Object data;
             try {
-                data = isPublic ? PublicLive.from(control) : control.getState();
+                data = isPublic ? control.getPublicLive() : control.getState();
             } catch (FxCall.TimeoutException ex) {
                 close(CLOSE_SERVER_ERROR, "Quelea is not responding");
                 return;

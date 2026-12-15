@@ -115,8 +115,8 @@ final class FxQueleaControl implements QueleaControl {
     }
 
     @Override
-    public Map<String, List<String>> getLiveTranslations() {
-        return fx.call(reader::translations);
+    public PublicLive getPublicLive() {
+        return fx.call(reader::publicLive);
     }
 
     @Override
@@ -143,11 +143,6 @@ final class FxQueleaControl implements QueleaControl {
                 .sorted(java.util.Comparator.comparingInt(Catalog.SongLanguage::songs).reversed()
                         .thenComparing(Catalog.SongLanguage::name))
                 .toList();
-    }
-
-    @Override
-    public PublicLive.BibleSlide getLiveBibleSlide() {
-        return fx.call(reader::bibleSlide);
     }
 
     @Override

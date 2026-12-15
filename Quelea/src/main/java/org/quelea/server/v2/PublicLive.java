@@ -17,6 +17,7 @@
  */
 package org.quelea.server.v2;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -74,27 +75,31 @@ public record PublicLive(String title, String itemType, int sectionIndex, List<S
 
     public PublicLive {
         lines = List.copyOf(lines);
-        translations = Map.copyOf(translations);
+        chorded = chorded == null ? null : List.copyOf(chorded);
+        Map<String, List<String>> copy = new TreeMap<>();
+        translations.forEach((name, text) -> copy.put(name, List.copyOf(text)));
+        translations = Collections.unmodifiableMap(copy);
     }
 
     /**
-     * Read the public view of the live item.
+     * Assemble a snapshot from values captured together by the control.
      *
-     * @param control the control to read from.
+     * @param state the captured live state.
+     * @param sections the captured live sections.
+     * @param translations translations for the selected section.
+     * @param liveText the captured live text.
+     * @param bible the selected Bible slide, or null.
      * @return the public view.
      */
-    static PublicLive from(QueleaControl control) {
-        LiveState state = control.getState();
-        LiveSections sections = control.getLiveSections();
+    static PublicLive from(LiveState state, LiveSections sections, Map<String, List<String>> translations,
+            String liveText, BibleSlide bible) {
         int index = sections.sectionIndex();
         LiveSections.Section section = index >= 0 && index < sections.sections().size()
                 ? sections.sections().get(index)
                 : null;
-        // A sorted map keeps the JSON in a stable order.
-        Map<String, List<String>> translations = new TreeMap<>(control.getLiveTranslations());
         return new PublicLive(state.title(), state.itemType(), index,
                 section == null ? List.of() : section.lines(), section == null ? null : section.chorded(),
-                translations, LiveText.get(), control.getLiveBibleSlide(), state.logo(), state.black(),
+                translations, liveText, bible, state.logo(), state.black(),
                 state.clear());
     }
 }

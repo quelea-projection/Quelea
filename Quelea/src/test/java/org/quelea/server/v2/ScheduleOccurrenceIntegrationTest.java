@@ -1,16 +1,23 @@
 package org.quelea.server.v2;
 
 import java.lang.reflect.Constructor;
+import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.application.Platform;
 import org.junit.jupiter.api.Test;
 import org.quelea.data.displayable.Displayable;
+import org.quelea.data.displayable.BiblePassage;
 import org.quelea.data.displayable.IndexedDisplayable;
 import org.quelea.data.displayable.SongDisplayable;
+import org.quelea.data.displayable.TextSection;
+import org.quelea.data.bible.Bible;
+import org.quelea.data.bible.BibleVerse;
 import org.quelea.services.utils.QueleaProperties;
 import org.quelea.windows.main.LivePanel;
 import org.quelea.windows.main.MainPanel;
@@ -20,12 +27,106 @@ import org.quelea.windows.main.QueleaApp;
 import org.quelea.windows.main.schedule.ScheduleList;
 import org.quelea.windows.main.schedule.SchedulePanel;
 import org.quelea.windows.main.toolbars.MainToolbar;
+import org.quelea.windows.lyrics.SelectLyricsList;
+import org.quelea.windows.lyrics.SelectLyricsPanel;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.quelea.testutil.FxTestSupport.assumeAvailable;
 import static org.quelea.testutil.FxTestSupport.onFx;
 
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
+    @Test
+    void publicSnapshotIncludesBibleReferencesForTheSelectedSlide() throws Exception {
+        assumeAvailable();
+        PublicLive snapshot = onFx(() -> {
+            String xml = "<XMLBIBLE biblename=\"Test Bible\"><BIBLEBOOK bnumber=\"43\" bname=\"John\">"
+                    + "<CHAPTER cnumber=\"3\"><VERS vnumber=\"16\">First verse words</VERS>"
+                    + "<VERS vnumber=\"17\">Second verse words</VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>";
+            var document = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                    .parse(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            Bible bible = Bible.parseXML(document.getDocumentElement(), "Test Bible");
+            var chapter = bible.getBookByNumber(43).getChapter(0);
+            BiblePassage passage = new BiblePassage("Test Bible", "John 3:16-17",
+                    new BibleVerse[]{chapter.getVerse(16), chapter.getVerse(17)}, false);
+            TestMainPanel main = withoutConstructor(TestMainPanel.class);
+            TestLivePanel live = withoutConstructor(TestLivePanel.class);
+            TestLyricsPanel lyrics = withoutConstructor(TestLyricsPanel.class);
+            lyrics.list = new SelectLyricsList();
+            lyrics.list.getItems().setAll(
+                    new TextSection("", new String[]{"<sup>16</sup> First verse words"}, null, false),
+                    new TextSection("", new String[]{"<sup>17</sup> Second verse words"}, null, false));
+            lyrics.list.getSelectionModel().select(1);
+            live.lyrics = lyrics;
+            live.setScheduleItem(new IndexedDisplayable(passage, 0), 0);
+            main.live = live;
+            TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+            toolbar.recording = new SimpleBooleanProperty(false);
+            return new LiveReader(main, toolbar, new ItemIds(), () -> 0).publicLive();
+        });
+        assertEquals("bible", snapshot.itemType());
+        assertEquals(1, snapshot.sectionIndex());
+        assertEquals(List.of("17 Second verse words"), snapshot.lines());
+        assertEquals("Test Bible", snapshot.bible().translation());
+        assertEquals(43, snapshot.bible().book());
+        assertEquals(List.of(new PublicLive.VerseRef(3, 17)), snapshot.bible().verses());
+    }
+
+    @Test
+    void publicSnapshotCapturesTheSameLiveItemAndSectionInOneFxCall() throws Exception {
+        assumeAvailable();
+        CountDownLatch changed = new CountDownLatch(1);
+        var submissions = new java.util.concurrent.atomic.AtomicInteger();
+        FxQueleaControl control = onFx(() -> {
+            TestMainPanel main = withoutConstructor(TestMainPanel.class);
+            TestLivePanel live = withoutConstructor(TestLivePanel.class);
+            TestLyricsPanel lyrics = withoutConstructor(TestLyricsPanel.class);
+            lyrics.list = new SelectLyricsList();
+            live.lyrics = lyrics;
+            main.live = live;
+            TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+            toolbar.recording = new SimpleBooleanProperty(false);
+
+            SongDisplayable first = new SongDisplayable.Builder("First", "Author")
+                    .lyrics("Verse 1\nFirst line\n\nVerse 2\nFirst second line")
+                    .translations(new HashMap<>(java.util.Map.of("Swedish", "Första raden\n\nAndra raden"))).get();
+            SongDisplayable second = new SongDisplayable.Builder("Second", "Author")
+                    .lyrics("Verse 1\nOther first line\n\nVerse 2\nOther second line")
+                    .translations(new HashMap<>(java.util.Map.of("Swedish", "Annan första\n\nAnnan andra"))).get();
+            live.setScheduleItem(new IndexedDisplayable(first, 0), 0);
+            lyrics.list.getItems().setAll(first.getSections());
+            lyrics.list.getSelectionModel().select(0);
+            FxCall fx = new FxCall(task -> {
+                submissions.incrementAndGet();
+                Platform.runLater(() -> {
+                    task.run();
+                    // A slide change queued immediately after the capture can
+                    // only happen after all fields have been collected.
+                    live.setScheduleItem(new IndexedDisplayable(second, 1), 0);
+                    lyrics.list.getItems().setAll(second.getSections());
+                    lyrics.list.getSelectionModel().select(1);
+                    changed.countDown();
+                });
+            }, Platform::isFxApplicationThread);
+            return new FxQueleaControl(main, toolbar, new LiveReader(main, toolbar, new ItemIds(), () -> 0),
+                    () -> 0, fx, null);
+        });
+
+        PublicLive snapshot = control.getPublicLive();
+        assertTrue(changed.await(5, TimeUnit.SECONDS));
+        assertEquals(1, submissions.get(), "all public fields must be read in one FX operation");
+        assertEquals("First · Author", snapshot.title());
+        assertEquals(0, snapshot.sectionIndex());
+        assertEquals(List.of("First line"), snapshot.lines());
+        assertEquals(List.of("Första raden"), snapshot.translations().get("Swedish"));
+
+        PublicLive next = control.getPublicLive();
+        assertEquals("Second · Author", next.title());
+        assertEquals(1, next.sectionIndex());
+        assertEquals(List.of("Other second line"), next.lines());
+        assertEquals(List.of("Annan andra"), next.translations().get("Swedish"));
+        assertEquals("First · Author", snapshot.title(), "later live changes must not change an earlier snapshot");
+    }
+
     @Test
     void changingLiveOccurrenceOfSameDisplayablePublishesAnEvent() throws Exception {
         assumeAvailable();
@@ -165,6 +266,7 @@ class ScheduleOccurrenceIntegrationTest {
     }
     private static final class TestLivePanel extends LivePanel {
         private IndexedDisplayable item;
+        private TestLyricsPanel lyrics;
         @Override public IndexedDisplayable getScheduleItem() { return item; }
         @Override public Displayable getDisplayable() { return item == null ? null : item.displayable(); }
         @Override public void setScheduleItem(IndexedDisplayable item, int index) { this.item = item; }
@@ -172,6 +274,13 @@ class ScheduleOccurrenceIntegrationTest {
         @Override public boolean getLogoed() { return false; }
         @Override public boolean getBlacked() { return false; }
         @Override public boolean getCleared() { return false; }
+        @Override public SelectLyricsPanel getLyricsPanel() { return lyrics; }
+    }
+    private static final class TestLyricsPanel extends SelectLyricsPanel {
+        private SelectLyricsList list;
+        private TestLyricsPanel() { super(null); }
+        @Override public SelectLyricsList getLyricsList() { return list; }
+        @Override public int getCurrentIndex() { return list.getSelectionModel().getSelectedIndex(); }
     }
     private static final class TestPreviewPanel extends PreviewPanel {
         private ScheduleList list;

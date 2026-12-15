@@ -18,7 +18,6 @@
 package org.quelea.server.v2;
 
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 
 /**
@@ -48,13 +47,12 @@ public interface QueleaControl {
     LiveSections getLiveSections();
 
     /**
-     * @return the live song's translations of the live section, by
-     * translation name; empty when the live item is not a song with
-     * translations.
+     * Capture the public live view as one consistent snapshot. Implementations
+     * must read the item, section, translations and Bible information together.
+     *
+     * @return an immutable public live snapshot.
      */
-    default Map<String, List<String>> getLiveTranslations() {
-        return Map.of();
-    }
+    PublicLive getPublicLive();
 
     /**
      * @return the song translation names in the song database, the most
@@ -62,14 +60,6 @@ public interface QueleaControl {
      */
     default List<Catalog.SongLanguage> songLanguages() {
         return List.of();
-    }
-
-    /**
-     * @return the verses on the live slide of a Bible passage, or null when
-     * the live item is not one.
-     */
-    default PublicLive.BibleSlide getLiveBibleSlide() {
-        return null;
     }
 
     /**
