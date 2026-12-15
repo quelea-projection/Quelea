@@ -18,6 +18,7 @@
 package org.quelea.server.v2;
 
 import java.util.List;
+import java.util.ArrayDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,6 +38,7 @@ import org.quelea.services.utils.LoggerUtils;
 public final class RemoteEventBus {
 
     private static final Logger LOGGER = LoggerUtils.getLogger();
+    static final int MAX_QUEUED_EVENTS = 1024;
     private static final RemoteEventBus INSTANCE = new RemoteEventBus(Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "remote-v2-events");
         t.setDaemon(true);
@@ -56,6 +58,9 @@ public final class RemoteEventBus {
          * @param event the event.
          */
         void onEvent(long seq, RemoteEvent event);
+
+        /** Events were lost; consumers must discard their state and reconnect. */
+        default void onOverflow() { }
     }
 
     /**
@@ -73,6 +78,10 @@ public final class RemoteEventBus {
 
     private final ExecutorService dispatcher;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private record QueuedEvent(long seq, RemoteEvent event) { }
+    private final ArrayDeque<QueuedEvent> queue = new ArrayDeque<>();
+    private boolean draining;
+    private boolean overflow;
     private long seq;
 
     RemoteEventBus(ExecutorService dispatcher) {
@@ -105,10 +114,47 @@ public final class RemoteEventBus {
      */
     public synchronized void publish(RemoteEvent event) {
         long eventSeq = ++seq;
-        try {
-            dispatcher.execute(() -> deliver(eventSeq, event));
-        } catch (RejectedExecutionException ex) {
-            LOGGER.log(Level.FINE, "Remote event dropped after shutdown: {0}", event.type());
+        if (queue.size() >= MAX_QUEUED_EVENTS) {
+            queue.clear();
+            overflow = true;
+        }
+        queue.addLast(new QueuedEvent(eventSeq, event));
+        if (!draining) {
+            draining = true;
+            try {
+                dispatcher.execute(this::drain);
+            } catch (RejectedExecutionException ex) {
+                draining = false;
+                queue.clear();
+                overflow = false;
+                LOGGER.log(Level.FINE, "Remote event dropped after shutdown: {0}", event.type());
+            }
+        }
+    }
+
+    private void drain() {
+        while (true) {
+            QueuedEvent next;
+            boolean lost;
+            synchronized (this) {
+                lost = overflow;
+                overflow = false;
+                next = queue.pollFirst();
+                if (!lost && next == null) {
+                    draining = false;
+                    return;
+                }
+            }
+            if (lost) {
+                for (Listener listener : listeners) {
+                    try {
+                        listener.onOverflow();
+                    } catch (RuntimeException ex) {
+                        logListenerFailure(ex);
+                    }
+                }
+            }
+            if (next != null) deliver(next.seq(), next.event());
         }
     }
 

@@ -901,6 +901,7 @@ universal.search.menu=Search everything...
 universal.search.prompt=Search songs, bible passages, images, videos and timers
 universal.search.no.results=No results
 remote.v2.heading=Remote Control v2 (beta)
+remote.v2.network.warning=Use only on a trusted local network. Connections are unencrypted, so others on the network may see pairing tokens and commands.
 use.remote.v2.label=Use Remote Control v2
 remote.v2.devices.label=Paired devices
 remote.v2.pair.button=Pair new device...

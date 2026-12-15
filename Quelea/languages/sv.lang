@@ -820,6 +820,7 @@ universal.search.menu=Sök i allt...
 universal.search.prompt=Sök sånger, bibelställen, bilder, videor och timers
 universal.search.no.results=Inga träffar
 remote.v2.heading=Fjärrstyrning v2 (beta)
+remote.v2.network.warning=Använd endast i ett betrott lokalt nätverk. Anslutningarna är okrypterade, så andra i nätverket kan se parkopplingstoken och kommandon.
 use.remote.v2.label=Använd fjärrstyrning v2
 remote.v2.devices.label=Parade enheter
 remote.v2.pair.button=Para ny enhet...

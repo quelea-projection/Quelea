@@ -111,6 +111,7 @@ public final class RemoteApiServer {
         http.setSendServerVersion(false);
         connector = new ServerConnector(server, new HttpConnectionFactory(http));
         connector.setPort(config.port());
+        connector.setIdleTimeout(Duration.ofSeconds(30).toMillis());
         server.addConnector(connector);
 
         hub = new EventHub(control, auth, bus);

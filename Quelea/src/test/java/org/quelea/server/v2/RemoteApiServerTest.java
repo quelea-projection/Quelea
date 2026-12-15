@@ -239,6 +239,39 @@ class RemoteApiServerTest {
     }
 
     @Test
+    void requestBodiesAreBoundedByBytesEvenWhenChunked() throws Exception {
+        int limit = ApiHandler.MAX_REQUEST_BYTES;
+        String atLimit = "{\"index\":0}" + " ".repeat(limit - "{\"index\":0}".length());
+        assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, atLimit).statusCode());
+        control.calls.clear();
+
+        String oversized = " ".repeat(limit + 1);
+        HttpResponse<String> pairing = send("POST", "/api/v2/pair", null, oversized);
+        assertEquals(413, pairing.statusCode());
+        assertEquals("request_too_large", errorCode(pairing));
+        HttpResponse<String> keyed = send("POST", "/api/v2/live/next", CONTROL_TOKEN, oversized, "too-large");
+        assertEquals(413, keyed.statusCode());
+        assertEquals("request_too_large", errorCode(keyed));
+
+        byte[] bytes = (" ".repeat(limit - 1) + "é").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        HttpRequest chunked = HttpRequest.newBuilder(URI.create("http://localhost:" + server.getPort() + "/api/v2/pair"))
+                .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(bytes)))
+                .build();
+        HttpResponse<String> response = http.send(chunked, HttpResponse.BodyHandlers.ofString());
+        assertEquals(413, response.statusCode());
+        assertEquals("request_too_large", errorCode(response));
+        assertTrue(control.calls.isEmpty());
+        assertEquals(200, send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "too-large").statusCode(),
+                "rejecting an oversized request must not reserve its key");
+        HttpRequest upload = HttpRequest.newBuilder(URI.create("http://localhost:" + server.getPort()
+                + "/api/v2/library/images?name=large.jpg"))
+                .header("Authorization", "Bearer " + CONTROL_TOKEN)
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(new byte[limit + 1])).build();
+        assertEquals(200, http.send(upload, HttpResponse.BodyHandlers.ofString()).statusCode(),
+                "streamed uploads use their own limits");
+    }
+
+    @Test
     void unknownItemGives404() throws Exception {
         HttpResponse<String> response = send("POST", "/api/v2/schedule/items/it_99/live", CONTROL_TOKEN, null);
         assertEquals(404, response.statusCode());

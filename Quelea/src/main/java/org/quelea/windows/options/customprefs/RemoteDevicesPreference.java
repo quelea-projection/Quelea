@@ -84,16 +84,18 @@ public class RemoteDevicesPreference extends SimpleControl<StringField, VBox> {
 
     private void render() {
         RemoteApiServer server = QueleaApp.get().getRemoteV2Server();
+        Label networkWarning = new Label(LabelGrabber.INSTANCE.getLabel("remote.v2.network.warning"));
+        networkWarning.setWrapText(true);
         if (server == null || server.getDevices() == null || server.getPairing() == null) {
             Label notStarted = new Label(LabelGrabber.INSTANCE.getLabel("remote.v2.restart.needed"));
             notStarted.setWrapText(true);
-            node.getChildren().setAll(notStarted);
+            node.getChildren().setAll(networkWarning, notStarted);
             return;
         }
         Button pair = new Button(LabelGrabber.INSTANCE.getLabel("remote.v2.pair.button"));
         pair.setOnAction(e -> new RemotePairingDialog(node.getScene().getWindow(), server.getPairing(),
                 server.getPort()).show());
-        node.getChildren().setAll(pair, deviceList);
+        node.getChildren().setAll(networkWarning, pair, deviceList);
         if (!listening) {
             listening = true;
             server.getDevices().addChangeListener(() -> Platform.runLater(() -> refresh(server.getDevices())));

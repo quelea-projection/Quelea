@@ -19,7 +19,9 @@ package org.quelea.server.v2;
 
 import com.google.gson.JsonObject;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +62,9 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
     static final int CLOSE_UNAUTHORIZED = 4401;
     static final int CLOSE_GOING_AWAY = 1001;
     static final int CLOSE_SERVER_ERROR = 1011;
+    static final int CLOSE_SLOW_CLIENT = 1013;
+    static final int MAX_PENDING_MESSAGES = 256;
+    static final int MAX_PENDING_BYTES = 1024 * 1024;
 
     private static final Set<String> PUBLIC_TYPES = Set.of("live.item", "live.section", "live.screen", "live.text");
     private static final Logger LOGGER = LoggerUtils.getLogger();
@@ -168,6 +173,13 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
         }
     }
 
+    @Override
+    public void onOverflow() {
+        for (Client client : clients) {
+            client.close(CLOSE_SLOW_CLIENT, "Event backlog exceeded; reconnect for a snapshot");
+        }
+    }
+
     private enum State {
         AWAITING_AUTH, SNAPSHOTTING, READY, CLOSED
     }
@@ -186,6 +198,11 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
         // Guarded by this.
         private State state = State.AWAITING_AUTH;
         private List<Pending> pending;
+        private int pendingBytes;
+        private long snapshotSequence;
+        private final ArrayDeque<String> outgoing = new ArrayDeque<>();
+        private int outgoingBytes;
+        private boolean sending;
         private ScheduledFuture<?> authTimeout;
 
         Client(boolean isPublic) {
@@ -280,9 +297,11 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
                 }
                 state = State.SNAPSHOTTING;
                 pending = new ArrayList<>();
+                pendingBytes = 0;
                 // Read the sequence before the state: an event at or below it
                 // is already part of the state that follows.
                 snapshotSeq = bus.lastSeq();
+                snapshotSequence = snapshotSeq;
             }
             Object data;
             try {
@@ -299,14 +318,17 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
                 if (state != State.SNAPSHOTTING) {
                     return;
                 }
+                List<Pending> buffered = pending;
+                pending = null;
+                pendingBytes = 0;
+                state = State.READY;
                 send(Json.message("snapshot", snapshotSeq, data));
-                for (Pending event : pending) {
+                for (Pending event : buffered) {
+                    if (state == State.CLOSED) break;
                     if (event.seq() > snapshotSeq) {
                         send(event.json());
                     }
                 }
-                pending = null;
-                state = State.READY;
             }
         }
 
@@ -316,8 +338,18 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
             }
             synchronized (this) {
                 switch (state) {
-                    case READY -> send(json);
-                    case SNAPSHOTTING -> pending.add(new Pending(seq, json));
+                    case READY -> {
+                        if (seq > snapshotSequence) send(json);
+                    }
+                    case SNAPSHOTTING -> {
+                        int bytes = size(json);
+                        if (pending.size() >= MAX_PENDING_MESSAGES || bytes > MAX_PENDING_BYTES - pendingBytes) {
+                            close(CLOSE_SLOW_CLIENT, "Event backlog exceeded; reconnect for a snapshot");
+                        } else {
+                            pending.add(new Pending(seq, json));
+                            pendingBytes += bytes;
+                        }
+                    }
                     default -> {
                         // Not authenticated yet, or closed.
                     }
@@ -325,10 +357,50 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
             }
         }
 
-        private void send(String json) {
+        private static int size(String json) {
+            return json.getBytes(StandardCharsets.UTF_8).length;
+        }
+
+        private synchronized void send(String json) {
             Session s = session;
-            if (s != null && s.isOpen()) {
-                s.sendText(json, Callback.NOOP);
+            if (state == State.CLOSED || s == null || !s.isOpen()) return;
+            int bytes = size(json);
+            if (outgoing.size() >= MAX_PENDING_MESSAGES || bytes > MAX_PENDING_BYTES - outgoingBytes) {
+                close(CLOSE_SLOW_CLIENT, "Send backlog exceeded; reconnect for a snapshot");
+                return;
+            }
+            outgoing.addLast(json);
+            outgoingBytes += bytes;
+            if (!sending) {
+                sendNext();
+            }
+        }
+
+        // Exactly one Jetty write may be in flight per session. The in-flight
+        // message remains in the bounded queue until its callback completes.
+        private synchronized void sendNext() {
+            if (state == State.CLOSED || outgoing.isEmpty()) {
+                sending = false;
+                return;
+            }
+            sending = true;
+            try {
+                session.sendText(outgoing.peekFirst(), new Callback() {
+                    @Override public void succeed() {
+                        synchronized (Client.this) {
+                            if (state == State.CLOSED) return;
+                            String sent = outgoing.removeFirst();
+                            outgoingBytes -= size(sent);
+                            sending = false;
+                            sendNext();
+                        }
+                    }
+                    @Override public void fail(Throwable failure) {
+                        close(CLOSE_SERVER_ERROR, "WebSocket write failed");
+                    }
+                });
+            } catch (RuntimeException ex) {
+                close(CLOSE_SERVER_ERROR, "WebSocket write failed");
             }
         }
 
@@ -345,6 +417,10 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
             synchronized (this) {
                 state = State.CLOSED;
                 pending = null;
+                pendingBytes = 0;
+                outgoing.clear();
+                outgoingBytes = 0;
+                sending = false;
                 if (authTimeout != null) {
                     authTimeout.cancel(false);
                 }

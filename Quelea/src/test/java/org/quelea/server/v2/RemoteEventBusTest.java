@@ -86,4 +86,34 @@ class RemoteEventBusTest {
         bus.publish(new RemoteEvent.RecordingChanged(true));
         assertEquals(1, bus.lastSeq());
     }
+
+    @Test
+    void aStalledListenerCannotGrowTheDispatcherQueueWithoutBound() throws Exception {
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var overflow = new java.util.concurrent.atomic.AtomicInteger();
+        List<Long> received = new ArrayList<>();
+        bus.subscribe(new RemoteEventBus.Listener() {
+            @Override public void onEvent(long seq, RemoteEvent event) {
+                received.add(seq);
+                if (seq == 1) {
+                    entered.countDown();
+                    try { release.await(); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+                }
+            }
+            @Override public void onOverflow() { overflow.incrementAndGet(); }
+        });
+        try {
+            bus.publish(new RemoteEvent.RecordingChanged(true));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            for (int i = 0; i <= RemoteEventBus.MAX_QUEUED_EVENTS; i++) {
+                bus.publish(new RemoteEvent.RecordingChanged(false));
+            }
+        } finally {
+            release.countDown();
+        }
+        drain();
+        assertEquals(1, overflow.get());
+        assertEquals(List.of(1L, (long) RemoteEventBus.MAX_QUEUED_EVENTS + 2), received);
+    }
 }

@@ -48,6 +48,7 @@ import org.quelea.services.utils.LoggerUtils;
 final class ApiHandler extends Handler.Abstract {
 
     static final String PREFIX = "/api/v2";
+    static final int MAX_REQUEST_BYTES = 256 * 1024;
     private static final Logger LOGGER = LoggerUtils.getLogger();
 
     private final QueleaControl control;
@@ -285,14 +286,24 @@ final class ApiHandler extends Handler.Abstract {
 
         String rawBody() {
             if (rawBody == null) {
-                try {
-                    rawBody = Content.Source.asString(request, StandardCharsets.UTF_8);
-                    if (rawBody == null) rawBody = "";
+                if (request.getLength() > MAX_REQUEST_BYTES) {
+                    throw tooLarge();
+                }
+                try (InputStream input = Content.Source.asInputStream(request)) {
+                    byte[] bytes = input.readNBytes(MAX_REQUEST_BYTES + 1);
+                    if (bytes.length > MAX_REQUEST_BYTES) {
+                        throw tooLarge();
+                    }
+                    rawBody = new String(bytes, StandardCharsets.UTF_8);
                 } catch (IOException ex) {
                     throw ApiException.badRequest("Could not read the request body");
                 }
             }
             return rawBody;
+        }
+
+        private static ApiException tooLarge() {
+            return new ApiException(413, "request_too_large", "Request body exceeds " + MAX_REQUEST_BYTES + " bytes");
         }
 
         JsonObject body() {
@@ -352,6 +363,11 @@ final class ApiHandler extends Handler.Abstract {
             body = Json.write(result);
         } catch (ApiException ex) {
             status = ex.getStatus();
+            if (status == 413) {
+                // The rejected request may still have unread content; do not
+                // let a client reuse this connection for its next request.
+                response.getHeaders().put(HttpHeader.CONNECTION, "close");
+            }
             body = Json.error(ex);
         } catch (NoSuchItemException | NoSuchElementException ex) {
             ApiException notFound = ApiException.notFound(ex.getMessage());
@@ -408,13 +424,18 @@ final class ApiHandler extends Handler.Abstract {
             }
             Call call = new Call(request, match, device);
             String key = request.getHeaders().get("Idempotency-Key");
+            boolean upload = "PUT".equals(route.method()) && path.matches("/library/(images|videos|documents)");
+            if (!upload) {
+                // Also bound unexpected bodies on bodyless routes, before any action runs.
+                call.rawBody();
+            }
             if (key == null) {
                 return route.action().run(call);
             }
             // Uploads are streamed and pairing/unpairing has separate token
             // semantics; never silently promise replay safety for them.
             if (route.scope() != Scope.CONTROL || "GET".equals(route.method())
-                    || ("PUT".equals(route.method()) && path.matches("/library/(images|videos|documents)"))) {
+                    || upload) {
                 throw ApiException.badRequest("Idempotency-Key is not supported for this endpoint");
             }
             String query = request.getHttpURI().getQuery();
