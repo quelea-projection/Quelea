@@ -181,7 +181,7 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
     }
 
     private enum State {
-        AWAITING_AUTH, SNAPSHOTTING, READY, CLOSED
+        AWAITING_AUTH, AUTHENTICATED, SNAPSHOTTING, READY, CLOSED
     }
 
     private record Pending(long seq, String json) {
@@ -261,25 +261,35 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
 
         private void authenticate(String token) {
             Optional<DeviceAuth.Device> device = auth.authenticate(token);
-            synchronized (this) {
-                if (authTimeout != null) {
-                    authTimeout.cancel(false);
-                }
-            }
             if (device.isEmpty()) {
                 close(CLOSE_UNAUTHORIZED, "Invalid token");
                 return;
             }
-            deviceId = device.get().id();
+            String authenticatedId = device.get().id();
+            synchronized (this) {
+                if (state != State.AWAITING_AUTH) {
+                    return;
+                }
+                deviceId = authenticatedId;
+            }
+            // A revoke can occur between the first token check and assigning
+            // deviceId. Once registered, either this check sees the revoked
+            // token or the revocation listener finds and closes this client.
+            Optional<DeviceAuth.Device> verified = auth.authenticate(token);
+            if (verified.isEmpty() || !authenticatedId.equals(verified.get().id())) {
+                close(CLOSE_UNAUTHORIZED, "Invalid token");
+                return;
+            }
+            synchronized (this) {
+                if (state != State.AWAITING_AUTH) return;
+                state = State.AUTHENTICATED;
+                if (authTimeout != null) authTimeout.cancel(false);
+            }
             sendSnapshot();
         }
 
-        private void authTimedOut() {
-            boolean stillWaiting;
-            synchronized (this) {
-                stillWaiting = state == State.AWAITING_AUTH;
-            }
-            if (stillWaiting) {
+        private synchronized void authTimedOut() {
+            if (state == State.AWAITING_AUTH) {
                 close(CLOSE_BAD_MESSAGE, "No auth message within " + AUTH_TIMEOUT.toSeconds() + " s");
             }
         }
@@ -404,7 +414,8 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
             }
         }
 
-        void close(int code, String reason) {
+        synchronized void close(int code, String reason) {
+            if (state == State.CLOSED) return;
             Session s = session;
             closed();
             if (s != null && s.isOpen()) {

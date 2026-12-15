@@ -15,6 +15,7 @@ import java.net.http.WebSocket;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -23,6 +24,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -176,6 +179,141 @@ class PairingApiTest {
         assertNotNull(revoked);
         assertEquals("device.revoked", revoked.get("type").getAsString());
         assertEquals(EventHub.CLOSE_UNAUTHORIZED, closed.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void revokingBeforeTheDeviceIsRegisteredClosesTheAuthenticatingSocket() throws Exception {
+        blockedAuthentication(1, true);
+    }
+
+    @Test
+    void revokingAfterTheDeviceIsRegisteredClosesTheAuthenticatingSocket() throws Exception {
+        blockedAuthentication(2, true);
+    }
+
+    @Test
+    void aBlockedFinalTokenCheckStillTimesOut() throws Exception {
+        blockedAuthentication(2, false);
+    }
+
+    @Test
+    void revokingWhileTheSnapshotIsBeingReadDoesNotSendIt() throws Exception {
+        DeviceRegistry.Paired paired = registry.pair("Phone", "test", Scope.CONTROL);
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        FakeQueleaControl fake = new FakeQueleaControl();
+        QueleaControl slow = (QueleaControl) java.lang.reflect.Proxy.newProxyInstance(
+                QueleaControl.class.getClassLoader(), new Class<?>[]{QueleaControl.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("getState")) {
+                        reading.countDown();
+                        if (!resume.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Snapshot test timed out");
+                    }
+                    try {
+                        return method.invoke(fake, args);
+                    } catch (java.lang.reflect.InvocationTargetException ex) {
+                        throw ex.getCause();
+                    }
+                });
+        server.stop();
+        server = new RemoteApiServer(new RemoteApiServer.Config(0, false, "test", null), slow,
+                new RemoteEventBus(dispatcher), registry, pairing);
+        server.start();
+        BlockingQueue<JsonObject> messages = new LinkedBlockingQueue<>();
+        CompletableFuture<Integer> closed = new CompletableFuture<>();
+        WebSocket socket = http.newWebSocketBuilder().buildAsync(
+                URI.create("ws://localhost:" + server.getPort() + "/api/v2/ws"), new WebSocket.Listener() {
+                    @Override public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+                        messages.add(JsonParser.parseString(data.toString()).getAsJsonObject());
+                        ws.request(1);
+                        return null;
+                    }
+                    @Override public CompletionStage<?> onClose(WebSocket ws, int code, String reason) {
+                        closed.complete(code);
+                        return null;
+                    }
+                }).get(5, TimeUnit.SECONDS);
+        try {
+            socket.sendText("{\"type\":\"auth\",\"token\":\"" + paired.token() + "\"}", true);
+            assertTrue(reading.await(3, TimeUnit.SECONDS));
+            assertTrue(registry.revoke(paired.deviceId()));
+            resume.countDown();
+            assertEquals(EventHub.CLOSE_UNAUTHORIZED, closed.get(3, TimeUnit.SECONDS));
+            assertTrue(messages.stream().noneMatch(message -> "snapshot".equals(message.get("type").getAsString())));
+        } finally {
+            resume.countDown();
+            socket.abort();
+        }
+    }
+
+    private void blockedAuthentication(int pauseOnCall, boolean revoke) throws Exception {
+        DeviceRegistry.Paired paired = registry.pair("Phone", "test", Scope.CONTROL);
+        CountDownLatch checked = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        DeviceAuth delayed = new DeviceAuth() {
+            @Override
+            public Optional<Device> authenticate(String token) {
+                Optional<Device> result = registry.authenticate(token);
+                if (calls.incrementAndGet() == pauseOnCall) {
+                    checked.countDown();
+                    try {
+                        if (!resume.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Authentication test timed out");
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(ex);
+                    }
+                }
+                return result;
+            }
+
+            @Override
+            public void addRevokedListener(Consumer<String> listener) {
+                registry.addRevokedListener(listener);
+            }
+        };
+        server.stop();
+        RemoteEventBus bus = new RemoteEventBus(dispatcher);
+        server = new RemoteApiServer(new RemoteApiServer.Config(0, false, "test", null), new FakeQueleaControl(),
+                bus, delayed, pairing);
+        server.start();
+        BlockingQueue<JsonObject> messages = new LinkedBlockingQueue<>();
+        CompletableFuture<Integer> closed = new CompletableFuture<>();
+        WebSocket socket = http.newWebSocketBuilder().buildAsync(
+                URI.create("ws://localhost:" + server.getPort() + "/api/v2/ws"), new WebSocket.Listener() {
+                    @Override public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+                        messages.add(JsonParser.parseString(data.toString()).getAsJsonObject());
+                        ws.request(1);
+                        return null;
+                    }
+                    @Override public CompletionStage<?> onClose(WebSocket ws, int code, String reason) {
+                        closed.complete(code);
+                        return null;
+                    }
+                    @Override public void onError(WebSocket ws, Throwable error) {
+                        closed.completeExceptionally(error);
+                    }
+                }).get(5, TimeUnit.SECONDS);
+        try {
+            socket.sendText("{\"type\":\"auth\",\"token\":\"" + paired.token() + "\"}", true);
+            assertTrue(checked.await(3, TimeUnit.SECONDS), "authentication did not reach the intended point");
+            if (revoke) {
+                assertTrue(registry.revoke(paired.deviceId()));
+                resume.countDown();
+                assertEquals(EventHub.CLOSE_UNAUTHORIZED, closed.get(3, TimeUnit.SECONDS));
+            } else {
+                assertEquals(EventHub.CLOSE_BAD_MESSAGE, closed.get(EventHub.AUTH_TIMEOUT.toSeconds() + 3, TimeUnit.SECONDS));
+                resume.countDown();
+            }
+            bus.publish(new RemoteEvent.RecordingChanged(true));
+            dispatcher.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            assertTrue(messages.stream().noneMatch(message -> "snapshot".equals(message.get("type").getAsString())
+                    || "recording".equals(message.get("type").getAsString())),
+                    "a closed connection must not receive a snapshot or later events");
+            assertEquals(revoke ? 401 : 200, send("GET", "/api/v2/state", paired.token(), null).statusCode());
+        } finally {
+            resume.countDown();
+            socket.abort();
+        }
     }
 
     @Test
