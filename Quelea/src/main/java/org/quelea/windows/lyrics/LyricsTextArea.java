@@ -24,6 +24,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.DataFormat;
 import javafx.scene.layout.StackPane;
+import javafx.stage.WindowEvent;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.InlineCssTextArea;
 import org.fxmisc.undo.UndoManagerFactory;
@@ -45,18 +46,26 @@ public class LyricsTextArea extends StackPane {
     private InlineCssTextArea textArea;
 
     public LyricsTextArea() {
-        textArea = new InlineCssTextArea();
+        textArea = new InlineCssTextArea() {
+            @Override
+            public void paste() {
+                // RichTextFX expects its custom clipboard data to be a byte[],
+                // but current JavaFX can return a ByteBuffer instead. Lyrics
+                // are styled by Quelea, so paste the plain text in either case.
+                String text = Clipboard.getSystemClipboard().getString();
+                if (text != null) {
+                    replaceSelection(text);
+                }
+            }
+        };
         ContextMenu contextMenu = new ContextMenu();
         Clipboard systemClipboard = Clipboard.getSystemClipboard();
         MenuItem paste = new MenuItem(LabelGrabber.INSTANCE.getLabel("paste.label"));
-        contextMenu.setOnShown(e -> {
+        contextMenu.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> {
             paste.setDisable(!systemClipboard.hasContent(DataFormat.PLAIN_TEXT));
         });
 
-        paste.setOnAction(e -> {
-            String clipboardText = systemClipboard.getString();
-            textArea.insertText(textArea.getCaretPosition(), clipboardText);
-        });
+        paste.setOnAction(e -> textArea.paste());
 
         contextMenu.getItems().add(paste);
         textArea.setContextMenu(contextMenu);
