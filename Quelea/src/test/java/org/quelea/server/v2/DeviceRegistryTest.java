@@ -3,6 +3,7 @@ package org.quelea.server.v2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -76,6 +77,32 @@ class DeviceRegistryTest {
         assertEquals(1, changes.size());
         assertFalse(registry.revoke(paired.deviceId()), "already gone");
         assertTrue(registry().authenticate(paired.token()).isEmpty(), "revocation is saved");
+    }
+
+    @Test
+    void failedRevocationRemainsPairedAndCanBeRetried() throws Exception {
+        DeviceRegistry registry = registry();
+        DeviceRegistry.Paired paired = registry.pair("Phone", "ios", Scope.CONTROL);
+        List<String> revoked = new ArrayList<>();
+        List<String> changes = new ArrayList<>();
+        registry.addRevokedListener(revoked::add);
+        registry.addChangeListener(() -> changes.add("changed"));
+        Path obstruction = dir.resolve("remote-devices.json.tmp");
+        Files.createDirectory(obstruction);
+
+        assertThrows(DeviceRegistry.PersistenceException.class, () -> registry.revoke(paired.deviceId()));
+        assertTrue(registry.authenticate(paired.token()).isPresent(), "the failure must not appear to be a revocation");
+        assertTrue(registry().authenticate(paired.token()).isPresent(), "a restart still sees the paired device");
+        assertEquals(1, registry.list().size(), "the operator must still be able to retry");
+        assertTrue(revoked.isEmpty());
+        assertTrue(changes.isEmpty());
+
+        Files.delete(obstruction);
+        assertTrue(registry.revoke(paired.deviceId()));
+        assertTrue(registry.authenticate(paired.token()).isEmpty());
+        assertTrue(registry().authenticate(paired.token()).isEmpty(), "a successful retry survives restart");
+        assertEquals(List.of(paired.deviceId()), revoked);
+        assertEquals(List.of("changed"), changes);
     }
 
     @Test

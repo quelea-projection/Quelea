@@ -330,23 +330,23 @@ public final class PairingService {
      * approved token that has not yet been collected is revoked immediately.
      *
      * @param id the request's id.
+     * @throws DeviceRegistry.PersistenceException if an unclaimed device
+     * could not be revoked; its approval remains available for a retry.
      */
-    public void cancel(String id) {
-        DeviceRegistry.Paired unclaimed = null;
-        synchronized (this) {
-            take(id);
-            if (approving != null && approving.id().equals(id)) {
-                approvalCancelled = true;
-            }
-            RequestStatus answer = answers.remove(id);
-            if (answer != null && answer.state() == RequestState.APPROVED) {
-                unclaimed = answer.paired();
-            }
-            answerExpiry.remove(id);
+    public synchronized void cancel(String id) {
+        take(id);
+        if (approving != null && approving.id().equals(id)) {
+            approvalCancelled = true;
         }
-        if (unclaimed != null) {
-            registry.revoke(unclaimed.deviceId());
+        RequestStatus answer = answers.get(id);
+        if (answer != null && answer.state() == RequestState.APPROVED) {
+            // Retain the answer if saving the revocation fails. A later
+            // cancellation can then retry, and a poll cannot collect the
+            // token while revocation is being saved.
+            registry.revoke(answer.paired().deviceId());
         }
+        answers.remove(id);
+        answerExpiry.remove(id);
     }
 
     /**

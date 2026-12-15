@@ -34,6 +34,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import org.javafx.dialog.Dialog;
 import org.quelea.server.v2.DeviceRegistry;
 import org.quelea.server.v2.RemoteApiServer;
 import org.quelea.server.v2.Scope;
@@ -124,7 +125,14 @@ public class RemoteDevicesPreference extends SimpleControl<StringField, VBox> {
             Region spacer = new Region();
             HBox.setHgrow(spacer, Priority.ALWAYS);
             Button revoke = new Button(LabelGrabber.INSTANCE.getLabel("remote.v2.revoke.button"));
-            revoke.setOnAction(e -> devices.revoke(device.id()));
+            revoke.setOnAction(e -> {
+                try {
+                    devices.revoke(device.id());
+                } catch (DeviceRegistry.PersistenceException ex) {
+                    Dialog.showError(LabelGrabber.INSTANCE.getLabel("remote.v2.revoke.error.title"),
+                            LabelGrabber.INSTANCE.getLabel("remote.v2.revoke.error.message"));
+                }
+            });
             HBox row = new HBox(10, text, spacer, revoke);
             row.setAlignment(Pos.CENTER_LEFT);
             deviceList.getChildren().add(row);

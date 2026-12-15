@@ -369,6 +369,10 @@ final class ApiHandler extends Handler.Abstract {
                 response.getHeaders().put(HttpHeader.CONNECTION, "close");
             }
             body = Json.error(ex);
+        } catch (DeviceRegistry.PersistenceException ex) {
+            status = 503;
+            body = Json.error(new ApiException(status, "revocation_not_saved",
+                    "Could not save the device registry; the device is still paired. Check storage and try again."));
         } catch (NoSuchItemException | NoSuchElementException ex) {
             ApiException notFound = ApiException.notFound(ex.getMessage());
             status = notFound.getStatus();

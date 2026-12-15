@@ -64,6 +64,13 @@ public final class DeviceRegistry implements DeviceAuth {
     private static final Duration LAST_SEEN_SAVE_INTERVAL = Duration.ofMinutes(5);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+    /** The requested registry change could not be saved. */
+    public static final class PersistenceException extends RuntimeException {
+        PersistenceException(Throwable cause) {
+            super("Could not save the device registry; the device is still paired", cause);
+        }
+    }
+
     /**
      * A paired device as shown in the settings.
      *
@@ -182,13 +189,23 @@ public final class DeviceRegistry implements DeviceAuth {
      *
      * @param deviceId the device id.
      * @return true if there was such a device.
+     * @throws PersistenceException if the registry could not be saved; the
+     * device remains paired and can be revoked again after the error is fixed.
      */
     public boolean revoke(String deviceId) {
         boolean removed;
         synchronized (this) {
-            removed = byHash.values().removeIf(stored -> stored.id().equals(deviceId));
+            Map<String, Stored> updated = new LinkedHashMap<>(byHash);
+            removed = updated.values().removeIf(stored -> stored.id().equals(deviceId));
             if (removed) {
-                save();
+                try {
+                    write(updated);
+                } catch (IOException | SecurityException ex) {
+                    LOGGER.log(Level.WARNING, "Could not save " + file + "; the device remains paired", ex);
+                    throw new PersistenceException(ex);
+                }
+                byHash.clear();
+                byHash.putAll(updated);
             }
         }
         if (removed) {
@@ -271,16 +288,21 @@ public final class DeviceRegistry implements DeviceAuth {
     private void save() {
         lastSaved = clock.millis();
         try {
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(new ArrayList<>(byHash.values())), StandardCharsets.UTF_8);
-            try {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (IOException ex) {
+            write(byHash);
+        } catch (IOException | SecurityException ex) {
             LOGGER.log(Level.WARNING, "Could not save " + file, ex);
         }
+    }
+
+    private void write(Map<String, Stored> devices) throws IOException {
+        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(tmp, GSON.toJson(new ArrayList<>(devices.values())), StandardCharsets.UTF_8);
+        try {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ex) {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+        lastSaved = clock.millis();
     }
 
     static String hash(String token) {

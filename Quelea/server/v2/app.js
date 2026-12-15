@@ -13,6 +13,7 @@ const TOKEN_KEY = 'quelea.v2.token';
 const TEXTS = {
   en: {
     'pair.title': 'Pair this browser',
+    'pair.cancelFailed': 'Could not remove the pairing in Quelea. Ask the operator to check storage and revoke it in Server Settings.',
     'pair.help': 'Ask for access and allow it in Quelea, or enter the code from Settings → Server → “Pair new device”.',
     'pair.ask': 'Ask Quelea for access',
     'pair.waiting': 'Waiting for someone to allow this browser in Quelea… ($1 s)',
@@ -121,6 +122,7 @@ const TEXTS = {
     'error.unavailable': 'Quelea is not responding.',
     'error.uncertain': 'The action may still complete. Check the current state before trying again.',
     'error.pending': 'The previous action is still running. Check the current state before trying again.',
+    'error.revokeFailed': 'Could not unpair: Quelea could not save its device list. The browser is still paired; check storage and try again.',
     'error.network': 'Could not reach Quelea.',
     'error.revoked': 'This browser was unpaired in Quelea.',
     'type.song': 'Song', 'type.bible': 'Bible', 'type.presentation': 'Presentation', 'type.pdf': 'PDF',
@@ -129,6 +131,7 @@ const TEXTS = {
   },
   sv: {
     'pair.title': 'Para den här webbläsaren',
+    'pair.cancelFailed': 'Kunde inte ta bort parkopplingen i Quelea. Be operatören kontrollera lagringen och återkalla den i serverinställningarna.',
     'pair.help': 'Be om åtkomst och tillåt den i Quelea, eller skriv in koden från Inställningar → Server → ”Para ny enhet”.',
     'pair.ask': 'Be Quelea om åtkomst',
     'pair.waiting': 'Väntar på att någon tillåter webbläsaren i Quelea… ($1 s)',
@@ -237,6 +240,7 @@ const TEXTS = {
     'error.unavailable': 'Quelea svarar inte.',
     'error.uncertain': 'Åtgärden kan fortfarande slutföras. Kontrollera läget innan du försöker igen.',
     'error.pending': 'Den föregående åtgärden pågår fortfarande. Kontrollera läget innan du försöker igen.',
+    'error.revokeFailed': 'Kunde inte avpara: Quelea kunde inte spara enhetslistan. Webbläsaren är fortfarande parad; kontrollera lagringen och försök igen.',
     'error.network': 'Kunde inte nå Quelea.',
     'error.revoked': 'Den här webbläsaren avparades i Quelea.',
     'type.song': 'Sång', 'type.bible': 'Bibel', 'type.presentation': 'Presentation', 'type.pdf': 'PDF',
@@ -378,6 +382,8 @@ async function run(action) {
       // The action may finish later; WebSocket updates will also refresh it.
       api.get('/state').then(applyState).catch(() => {});
       api.get('/schedule').then(value => { schedule = value; renderSchedule(); }).catch(() => {});
+    } else if (e.code === 'revocation_not_saved') {
+      toast(t('error.revokeFailed'));
     } else if (e.status !== 401) {
       toast(e.message || t('error.network'));
     }
@@ -1023,8 +1029,8 @@ function setupPairing() {
   $('unpair').onclick = async () => {
     closeDrawer();
     if (!confirm(t('more.unpairConfirm'))) return;
-    await run(() => api.del('/devices/me'));
-    signedOut('');
+    const result = await run(() => api.del('/devices/me'));
+    if (result) signedOut('');
   };
 }
 
@@ -1036,7 +1042,9 @@ function setupPairRequest() {
   const stop = (message, cancel) => {
     if (!pairRequest) return;
     clearInterval(pairRequest.timer);
-    if (cancel) request('DELETE', '/pair/requests/' + encodeURIComponent(pairRequest.id)).catch(() => {});
+    if (cancel) request('DELETE', '/pair/requests/' + encodeURIComponent(pairRequest.id)).catch(e => {
+      if (e.code === 'revocation_not_saved') $('pair-error').textContent = t('pair.cancelFailed');
+    });
     pairRequest = null;
     waiting.hidden = true;
     $('pair-ask').hidden = false;

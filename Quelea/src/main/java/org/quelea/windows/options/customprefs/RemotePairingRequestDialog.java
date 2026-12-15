@@ -34,6 +34,8 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import org.javafx.dialog.Dialog;
+import org.quelea.server.v2.DeviceRegistry;
 import org.quelea.server.v2.PairingService;
 import org.quelea.server.v2.Scope;
 import org.quelea.services.languages.LabelGrabber;
@@ -126,7 +128,12 @@ public class RemotePairingRequestDialog extends Stage {
     private void answer(boolean allow) {
         answered = true;
         if (allow) {
-            pairing.approve(request.id(), viewOnly.isSelected() ? Scope.VIEW : Scope.CONTROL);
+            try {
+                pairing.approve(request.id(), viewOnly.isSelected() ? Scope.VIEW : Scope.CONTROL);
+            } catch (DeviceRegistry.PersistenceException ex) {
+                Dialog.showError(LabelGrabber.INSTANCE.getLabel("remote.v2.revoke.error.title"),
+                        LabelGrabber.INSTANCE.getLabel("remote.v2.revoke.error.message"));
+            }
         } else {
             pairing.deny(request.id());
         }

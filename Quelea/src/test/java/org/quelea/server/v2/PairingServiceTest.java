@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -177,12 +178,55 @@ class PairingServiceTest {
     }
 
     @Test
+    void failedRevocationAfterCancellingAnApprovalIsReported() throws Exception {
+        var request = pairing.request("Phone", "ios", "10.0.0.5");
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        blockFirstRegistryChange(entered, release);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CompletableFuture<DeviceRegistry.Paired> approval = CompletableFuture.supplyAsync(
+                () -> pairing.approve(request.id(), Scope.CONTROL), executor);
+        Path obstruction = dir.resolve("devices.json.tmp");
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            pairing.cancel(request.id());
+            Files.createDirectory(obstruction);
+            release.countDown();
+            var failure = assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> approval.get(5, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof DeviceRegistry.PersistenceException);
+            assertEquals(1, registry.list().size(), "the unrevoked device remains visible for the operator");
+            Files.delete(obstruction);
+            assertTrue(registry.revoke(registry.list().getFirst().id()));
+            assertTrue(registry.list().isEmpty());
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void cancellingAnUnclaimedApprovalRevokesIt() {
         var request = pairing.request("Phone", "ios", "10.0.0.5");
         var device = pairing.approve(request.id(), Scope.CONTROL);
         pairing.cancel(request.id());
         assertEquals(PairingService.RequestState.EXPIRED, pairing.requestStatus(request.id()).state());
         assertTrue(registry.authenticate(device.token()).isEmpty());
+    }
+
+    @Test
+    void failedCancellationOfAnUnclaimedApprovalCanBeRetried() throws Exception {
+        var request = pairing.request("Phone", "ios", "10.0.0.5");
+        var device = pairing.approve(request.id(), Scope.CONTROL);
+        Path obstruction = dir.resolve("devices.json.tmp");
+        Files.createDirectory(obstruction);
+        assertThrows(DeviceRegistry.PersistenceException.class, () -> pairing.cancel(request.id()));
+        assertTrue(registry.authenticate(device.token()).isPresent());
+        Files.delete(obstruction);
+        pairing.cancel(request.id());
+        assertTrue(registry.authenticate(device.token()).isEmpty());
+        assertEquals(PairingService.RequestState.EXPIRED, pairing.requestStatus(request.id()).state());
+        assertTrue(new DeviceRegistry(dir.resolve("devices.json")).authenticate(device.token()).isEmpty());
     }
 
     @Test

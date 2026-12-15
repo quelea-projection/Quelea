@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -146,6 +147,24 @@ class PairingApiTest {
         assertEquals(200, response.statusCode());
         assertEquals(401, send("GET", "/api/v2/state", token, null).statusCode());
         assertTrue(registry.list().isEmpty());
+    }
+
+    @Test
+    void failedUnpairReportsTheDeviceIsStillPairedAndCanBeRetried() throws Exception {
+        String token = pairWithCode("Phone");
+        Path obstruction = dir.resolve("devices.json.tmp");
+        Files.createDirectory(obstruction);
+        HttpResponse<String> failed = send("DELETE", "/api/v2/devices/me", token, null);
+        assertEquals(503, failed.statusCode());
+        assertEquals("revocation_not_saved", errorCode(failed));
+        assertTrue(json(failed).getAsJsonObject("error").get("message").getAsString().contains("still paired"));
+        assertEquals(200, send("GET", "/api/v2/state", token, null).statusCode());
+        assertEquals(1, registry.list().size());
+
+        Files.delete(obstruction);
+        assertEquals(200, send("DELETE", "/api/v2/devices/me", token, null).statusCode());
+        assertEquals(401, send("GET", "/api/v2/state", token, null).statusCode());
+        assertTrue(new DeviceRegistry(dir.resolve("devices.json")).authenticate(token).isEmpty());
     }
 
     @Test

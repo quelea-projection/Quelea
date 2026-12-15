@@ -8,6 +8,11 @@ protect the tokens or commands from network observers. Avoid public or shared
 networks and do not expose the server directly to the internet. Revoke a device
 in Server Settings if its token may have been exposed.
 
+Revocation is only reported as successful once the updated device list is
+saved. If saving fails, the device remains paired and can still connect; check
+storage permissions and free space, then retry revocation. The API reports this
+as HTTP 503 `revocation_not_saved`.
+
 The older remote control is a separate server with its own settings. Enabling
 v2 pairing does not protect the older remote; disable it separately if it is
 not needed. Public lyrics endpoints, when enabled, do not require pairing.
