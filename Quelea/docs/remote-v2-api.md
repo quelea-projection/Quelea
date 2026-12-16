@@ -19,6 +19,9 @@ values and path components. Successful JSON responses have status 200. JSON
 null fields are included. Section indices and positions in the schedule are
 zero-based; `-1` indicates no selected section. Item IDs are opaque and last
 only for the current Quelea session; they identify schedule occurrences.
+Non-null integer fields in JSON request bodies must be numbers representing whole
+values within their supported range; fractional values, overflow and quoted
+numbers are rejected.
 Item types are `song`, `bible`, `presentation`, `pdf`, `images` (an image
 group), `image`, `video`, `audio`, `timer`, `web` and `other`, or null when
 nothing is live.

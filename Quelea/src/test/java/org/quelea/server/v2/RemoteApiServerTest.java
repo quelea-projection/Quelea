@@ -177,6 +177,35 @@ class RemoteApiServerTest {
     }
 
     @Test
+    void invalidIntegerInputsCannotChangeLiveStateOrSchedule() throws Exception {
+        String[][] invalid = {
+            {"/api/v2/live/section", sectionBody("it_1", "1.9")},
+            {"/api/v2/live/section", sectionBody("it_1", "-0.9")},
+            {"/api/v2/live/section", sectionBody("it_1", "4294967296")},
+            {"/api/v2/live/section", sectionBody("it_1", "\"1\"")},
+            {"/api/v2/schedule/items/it_1/move", "{\"to\":4294967296}"},
+            {"/api/v2/schedule/items/it_1/move", "{\"to\":1.9}"},
+            {"/api/v2/schedule/items/it_1/transpose", "{\"semitones\":0.1}"},
+            {"/api/v2/schedule/items/it_1/transpose", "{\"semitones\":4294967296}"},
+            {"/api/v2/schedule/items", "{\"songId\":42.1}"},
+            {"/api/v2/schedule/items", "{\"songId\":18446744073709551658}"},
+            {"/api/v2/notices", "{\"text\":\"Notice\",\"times\":1.00000000000000000001}"}
+        };
+        for (String[] request : invalid) {
+            HttpResponse<String> response = send("POST", request[0], CONTROL_TOKEN, request[1]);
+            assertEquals(400, response.statusCode(), request[0] + " " + request[1]);
+            assertEquals("bad_request", errorCode(response));
+        }
+        assertTrue(control.calls.isEmpty(), "invalid input must not reach a command");
+        assertEquals(0, control.getState().sectionIndex());
+
+        assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, sectionBody("it_1", "1.0")).statusCode());
+        assertEquals(1, control.getState().sectionIndex());
+        assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, sectionBody("it_1", "2e0")).statusCode());
+        assertEquals(2, control.getState().sectionIndex());
+    }
+
+    @Test
     void keyedCommandsAreReplayedOnlyForTheSameRequest() throws Exception {
         HttpResponse<String> first = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");
         HttpResponse<String> retry = send("POST", "/api/v2/live/next", CONTROL_TOKEN, null, "request-1");

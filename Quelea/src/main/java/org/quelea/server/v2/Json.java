@@ -22,6 +22,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import java.math.BigDecimal;
 import java.util.Map;
 
 /**
@@ -72,32 +73,38 @@ final class Json {
 
     /**
      * @return the field as an int.
-     * @throws ApiException 400 if it is missing or not a number.
+     * @throws ApiException 400 if it is missing, fractional or out of range.
      */
     static int requireInt(JsonObject obj, String field) {
         try {
-            if (obj.has(field) && !obj.get(field).isJsonNull()) {
-                return obj.get(field).getAsInt();
-            }
-        } catch (RuntimeException ex) {
-            // Falls through to the error below.
+            return requireNumber(obj, field).intValueExact();
+        } catch (ArithmeticException ex) {
+            throw ApiException.badRequest("\"" + field + "\" must be a whole number in range");
         }
-        throw ApiException.badRequest("\"" + field + "\" must be a number");
     }
 
     /**
      * @return the field as a long.
-     * @throws ApiException 400 if it is missing or not a number.
+     * @throws ApiException 400 if it is missing, fractional or out of range.
      */
     static long requireLong(JsonObject obj, String field) {
         try {
-            if (obj.has(field) && !obj.get(field).isJsonNull()) {
-                return obj.get(field).getAsLong();
-            }
-        } catch (RuntimeException ex) {
-            // Falls through to the error below.
+            return requireNumber(obj, field).longValueExact();
+        } catch (ArithmeticException ex) {
+            throw ApiException.badRequest("\"" + field + "\" must be a whole number in range");
         }
-        throw ApiException.badRequest("\"" + field + "\" must be a number");
+    }
+
+    private static BigDecimal requireNumber(JsonObject obj, String field) {
+        if (obj.has(field) && obj.get(field).isJsonPrimitive()
+                && obj.get(field).getAsJsonPrimitive().isNumber()) {
+            try {
+                return obj.get(field).getAsBigDecimal();
+            } catch (NumberFormatException ex) {
+                // Invalid or too large to parse as a decimal.
+            }
+        }
+        throw ApiException.badRequest("\"" + field + "\" must be a whole number in range");
     }
 
     /**
@@ -122,13 +129,7 @@ final class Json {
         if (!obj.has(field) || obj.get(field).isJsonNull()) {
             return null;
         }
-        if (obj.get(field).isJsonPrimitive() && obj.get(field).getAsJsonPrimitive().isNumber()) {
-            double value = obj.get(field).getAsDouble();
-            if (value == Math.rint(value) && Math.abs(value) <= Integer.MAX_VALUE) {
-                return (int) value;
-            }
-        }
-        throw ApiException.badRequest("\"" + field + "\" must be a whole number");
+        return requireInt(obj, field);
     }
 
     /**
