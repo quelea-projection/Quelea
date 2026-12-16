@@ -324,7 +324,7 @@ public class MultimediaControls extends StackPane {
 
     /**
      * @return true while the media plays; false when paused or stopped.
-     * May change off the FX thread when the media ends.
+     * Playback completion updates this property on the FX thread.
      */
     public ReadOnlyBooleanProperty playingProperty() {
         return playing.getReadOnlyProperty();
