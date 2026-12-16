@@ -448,13 +448,7 @@ public class LivePanel extends LivePreviewPanel {
         } else {
             header.getItems().remove(loopBox);
             if (oldD instanceof PresentationDisplayable && PowerPointService.isEnabled()) {
-                getPresentationPanel().setPowerPointCovering(false);
-                PowerPointService.get().close().whenComplete((state, failure) -> {
-                    PowerPointException ex = failure == null ? null : PowerPointService.unwrap(failure);
-                    if (ex != null && ex.getKind() == PowerPointException.Kind.UNSAVED_CHANGES) {
-                        Platform.runLater(LivePanel::showPowerPointUnsaved);
-                    }
-                });
+                closePowerPoint();
             }
             if (focusDialog != null) {
                 focusDialog.close();
@@ -469,18 +463,15 @@ public class LivePanel extends LivePreviewPanel {
                 clear.setSelected(false);
             }
         }
+        stopWebPreview();
         if (d instanceof WebDisplayable) {
             updateWebPreview = Executors.newSingleThreadScheduledExecutor();
             updateWebPreview.scheduleAtFixedRate(() -> Platform.runLater(() -> {
-                if (d != null && d instanceof WebDisplayable) {
+                if (getDisplayable() == d) {
                     getWebPanel().setLoading();
                     getWebPanel().getImagePreview().setImage(geWebPreviewImage());
                 }
             }), 0, QueleaProperties.get().getWebDisplayableRefreshRate(), TimeUnit.MILLISECONDS);
-        }
-        if (oldD instanceof WebDisplayable) {
-            ((WebDisplayable) oldD).dispose();
-            updateWebPreview.shutdown();
         }
         HashSet<DisplayCanvas> canvases = new HashSet<>();
         canvases.addAll(getCanvases());
@@ -505,8 +496,36 @@ public class LivePanel extends LivePreviewPanel {
     @Override
     public void removeDisplayable() {
         super.removeDisplayable();
+        if (oldD instanceof PresentationDisplayable && PowerPointService.isEnabled()) {
+            closePowerPoint();
+        }
+        if (focusDialog != null) {
+            focusDialog.close();
+            focusDialog = null;
+        }
+        stopWebPreview();
         oldD = null;
         fireDisplayableListeners(null);
+    }
+
+    private void stopWebPreview() {
+        if (oldD instanceof WebDisplayable web) {
+            web.dispose();
+        }
+        if (updateWebPreview != null) {
+            updateWebPreview.shutdownNow();
+            updateWebPreview = null;
+        }
+    }
+
+    private void closePowerPoint() {
+        getPresentationPanel().setPowerPointCovering(false);
+        PowerPointService.get().close().whenComplete((state, failure) -> {
+            PowerPointException ex = failure == null ? null : PowerPointService.unwrap(failure);
+            if (ex != null && ex.getKind() == PowerPointException.Kind.UNSAVED_CHANGES) {
+                Platform.runLater(LivePanel::showPowerPointUnsaved);
+            }
+        });
     }
 
     /**

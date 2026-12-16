@@ -7,7 +7,13 @@ import javafx.geometry.BoundingBox;
 import org.junit.jupiter.api.Test;
 import org.quelea.data.GlobalThemeStore;
 import org.quelea.data.displayable.SongDisplayable;
+import org.quelea.data.displayable.WebDisplayable;
+import org.quelea.data.displayable.PresentationDisplayable;
+import org.quelea.services.utils.QueleaPropertyKeys;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
+import org.quelea.windows.presentation.powerpoint.PowerPointService;
+import org.quelea.windows.presentation.powerpoint.SlideState;
 import org.quelea.windows.main.schedule.ScheduleList;
 import org.quelea.windows.main.schedule.SchedulePanel;
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,6 +22,105 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 
 /** Checks the real preview-to-live path for two occurrences of one song. */
 class ScheduleOccurrencePanelTest {
+    @Test
+    void webRefreshStopsOnReplacementAndRemoval() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        try {
+            onFx(() -> {
+                TestMainPanel main = createPanel();
+                var field = LivePanel.class.getDeclaredField("updateWebPreview");
+                field.setAccessible(true);
+                java.util.concurrent.ScheduledExecutorService first = null;
+                java.util.concurrent.ScheduledExecutorService second = null;
+                try {
+                    main.live.setDisplayable(new WebDisplayable("about:blank"), 0);
+                    first = (java.util.concurrent.ScheduledExecutorService) field.get(main.live);
+                    assertFalse(first.isShutdown());
+                    main.live.setDisplayable(new WebDisplayable("about:blank"), 0);
+                    second = (java.util.concurrent.ScheduledExecutorService) field.get(main.live);
+                    assertTrue(first.isShutdown(), "the previous web refresh must stop");
+                    assertFalse(second.isShutdown(), "the new web page must keep refreshing");
+                    var events = new ArrayList<org.quelea.data.displayable.Displayable>();
+                    main.live.addDisplayableListener(events::add);
+                    main.live.removeDisplayable();
+                    assertTrue(second.isShutdown(), "removing the live web page must stop its refresh");
+                    assertNull(main.live.getDisplayable());
+                    assertEquals(1, events.size());
+                    assertNull(events.get(0));
+                    main.live.setDisplayable(new SongDisplayable.Builder("Song", "Author").lyrics("Verse 1\nWords").get(), 0);
+                    assertNull(field.get(main.live));
+                } finally {
+                    if (first != null) first.shutdownNow();
+                    if (second != null) second.shutdownNow();
+                }
+                return null;
+            });
+            onFx(() -> null);
+        } finally {
+            onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); QueleaApp.get().setProjectionWindow(previousProjection); return null; });
+        }
+    }
+
+    @Test
+    void removingLivePowerPointClosesItsShow() throws Exception {
+        assumeAvailable();
+        org.junit.jupiter.api.Assumptions.assumeTrue(Utils.isWindows() || Utils.isMac());
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        String previousSetting = QueleaProperties.get().getProperty(QueleaPropertyKeys.usePpKey);
+        PowerPointService service = PowerPointService.get();
+        var backendField = PowerPointService.class.getDeclaredField("backend");
+        backendField.setAccessible(true);
+        Object previousBackend = backendField.get(service);
+        var closed = new java.util.concurrent.CountDownLatch(1);
+        Class<?> backendType = Class.forName("org.quelea.windows.presentation.powerpoint.PowerPointBackend");
+        Object backend = java.lang.reflect.Proxy.newProxyInstance(backendType.getClassLoader(), new Class<?>[]{backendType},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("close")) closed.countDown();
+                    if (method.getReturnType() == boolean.class) return false;
+                    if (method.getReturnType() == SlideState.class) return SlideState.NOT_RUNNING;
+                    return null;
+                });
+        try {
+            backendField.set(service, backend);
+            QueleaProperties.get().setProperty(QueleaPropertyKeys.usePpKey, "true");
+            onFx(() -> {
+                TestMainPanel main = createPanel();
+                var old = LivePanel.class.getDeclaredField("oldD");
+                old.setAccessible(true);
+                old.set(main.live, withoutConstructor(PresentationDisplayable.class));
+                main.live.removeDisplayable();
+                return null;
+            });
+            assertTrue(closed.await(5, java.util.concurrent.TimeUnit.SECONDS), "PowerPoint must be told to close");
+            service.refresh().get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            backendField.set(service, previousBackend);
+            if (previousSetting == null) QueleaProperties.get().remove(QueleaPropertyKeys.usePpKey);
+            else QueleaProperties.get().setProperty(QueleaPropertyKeys.usePpKey, previousSetting);
+            onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); QueleaApp.get().setProjectionWindow(previousProjection); return null; });
+        }
+    }
+
+    private static TestMainPanel createPanel() throws Exception {
+        TestMainWindow window = withoutConstructor(TestMainWindow.class);
+        TestMainPanel main = withoutConstructor(TestMainPanel.class);
+        TestSchedulePanel schedule = withoutConstructor(TestSchedulePanel.class);
+        window.panel = main;
+        window.themes = new GlobalThemeStore();
+        main.schedule = schedule;
+        schedule.list = new ScheduleList();
+        QueleaApp.get().setMainWindow(window);
+        QueleaApp.get().setProjectionWindow(new DisplayStage(new BoundingBox(0, 0, 1280, 720), false));
+        main.live = new LivePanel();
+        main.preview = new PreviewPanel();
+        main.live.getLyricsPanel().updateCanvas();
+        main.preview.getLyricsPanel().updateCanvas();
+        return main;
+    }
+
     @Test
     void previewAndLiveKeepTheSelectedOccurrence() throws Exception {
         assumeAvailable();
