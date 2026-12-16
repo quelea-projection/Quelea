@@ -36,6 +36,11 @@ import org.junit.jupiter.api.Test;
  */
 class RemoteApiServerTest {
 
+    private String sectionBody(String itemId, String index) {
+        return "{\"itemId\":\"" + itemId + "\",\"sectionsVersion\":\""
+                + control.getLiveSections().sectionsVersion() + "\",\"index\":" + index + "}";
+    }
+
     private static final String VIEW_TOKEN = "view-token";
     private static final String CONTROL_TOKEN = "control-token";
     private static final DeviceAuth AUTH = token -> switch (token == null ? "" : token) {
@@ -136,7 +141,7 @@ class RemoteApiServerTest {
         assertEquals(200, send("POST", "/api/v2/live/prev", CONTROL_TOKEN, null).statusCode());
         assertEquals(200, send("POST", "/api/v2/live/item/next", CONTROL_TOKEN, null).statusCode());
         assertEquals(200, send("POST", "/api/v2/live/item/prev", CONTROL_TOKEN, null).statusCode());
-        HttpResponse<String> section = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":2}");
+        HttpResponse<String> section = send("POST", "/api/v2/live/section", CONTROL_TOKEN, sectionBody("it_1", "2"));
         assertEquals(200, section.statusCode());
         assertEquals(2, json(section).get("sectionIndex").getAsInt());
         HttpResponse<String> screen = send("PUT", "/api/v2/live/screen", CONTROL_TOKEN, "{\"black\":true}");
@@ -154,12 +159,20 @@ class RemoteApiServerTest {
         assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"index\":1}").statusCode());
         assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":null,\"index\":1}").statusCode());
         assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":4,\"index\":1}").statusCode());
-        HttpResponse<String> stale = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_old\",\"index\":1}");
+        assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":1}").statusCode());
+        assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"sectionsVersion\":null,\"index\":1}").statusCode());
+        assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"sectionsVersion\":1,\"index\":1}").statusCode());
+        HttpResponse<String> stale = send("POST", "/api/v2/live/section", CONTROL_TOKEN, sectionBody("it_old", "1"));
         assertEquals(409, stale.statusCode());
         assertEquals("live_item_changed", errorCode(stale));
         assertTrue(control.calls.isEmpty());
         assertEquals(0, control.getState().sectionIndex());
-        assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":1}").statusCode());
+        String wrongVersion = "{\"itemId\":\"it_1\",\"sectionsVersion\":\"old\",\"index\":1}";
+        HttpResponse<String> changed = send("POST", "/api/v2/live/section", CONTROL_TOKEN, wrongVersion);
+        assertEquals(409, changed.statusCode());
+        assertEquals("live_sections_changed", errorCode(changed));
+        assertEquals(0, control.getState().sectionIndex());
+        assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, sectionBody("it_1", "1")).statusCode());
         assertEquals(1, control.getState().sectionIndex());
     }
 
@@ -245,8 +258,8 @@ class RemoteApiServerTest {
     void badInputGives400() throws Exception {
         assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, null)));
         assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, "not json")));
-        assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":\"x\"}")));
-        HttpResponse<String> outOfRange = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":7}");
+        assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, sectionBody("it_1", "\"x\""))));
+        HttpResponse<String> outOfRange = send("POST", "/api/v2/live/section", CONTROL_TOKEN, sectionBody("it_1", "7"));
         assertEquals(400, outOfRange.statusCode());
         assertTrue(json(outOfRange).getAsJsonObject("error").get("message").getAsString().contains("out of range"));
         assertEquals(400, send("PUT", "/api/v2/live/screen", CONTROL_TOKEN, "{\"black\":\"yes\"}").statusCode());
@@ -255,7 +268,7 @@ class RemoteApiServerTest {
     @Test
     void requestBodiesAreBoundedByBytesEvenWhenChunked() throws Exception {
         int limit = ApiHandler.MAX_REQUEST_BYTES;
-        String sectionBody = "{\"itemId\":\"it_1\",\"index\":0}";
+        String sectionBody = sectionBody("it_1", "0");
         String atLimit = sectionBody + " ".repeat(limit - sectionBody.length());
         assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, atLimit).statusCode());
         control.calls.clear();
@@ -316,6 +329,7 @@ class RemoteApiServerTest {
         assertEquals("it_2", schedule.getAsJsonArray("items").get(1).getAsJsonObject().get("id").getAsString());
 
         JsonObject sections = json(send("GET", "/api/v2/live/sections", VIEW_TOKEN, null));
+        assertEquals(control.getLiveSections().sectionsVersion(), sections.get("sectionsVersion").getAsString());
         JsonObject verse1 = sections.getAsJsonArray("sections").get(0).getAsJsonObject();
         assertEquals("Verse 1", verse1.get("title").getAsString());
         assertTrue(verse1.get("chordLines").isJsonNull(), "nulls are written out");
@@ -323,7 +337,7 @@ class RemoteApiServerTest {
 
     @Test
     void publicLiveNeedsNoTokenWhenEnabled() throws Exception {
-        control.gotoSection("it_1", 1);
+        control.gotoSection("it_1", control.getLiveSections().sectionsVersion(), 1);
         JsonObject live = json(send("GET", "/api/v2/public/live", null, null));
         assertEquals("Amazing Grace", live.get("title").getAsString());
         assertEquals("'Twas grace", live.getAsJsonArray("lines").get(0).getAsString());
@@ -845,6 +859,10 @@ class RemoteApiServerTest {
         JsonObject text = c.recorder().next();
         assertEquals("live.text", text.get("type").getAsString());
         assertEquals("Welcome!", text.getAsJsonObject("data").get("text").getAsString());
+        bus.publish(new RemoteEvent.LiveSectionsChanged("it_1", "new-version"));
+        JsonObject sections = c.recorder().next();
+        assertEquals("live.sections", sections.get("type").getAsString());
+        assertEquals("new-version", sections.getAsJsonObject("data").get("sectionsVersion").getAsString());
         assertNull(c.recorder().messages.poll(200, TimeUnit.MILLISECONDS));
     }
 

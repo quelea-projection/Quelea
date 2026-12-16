@@ -122,6 +122,7 @@ const TEXTS = {
     'conn.offline': 'Not connected',
     'error.changed': 'Someone else changed the schedule first. Showing the latest version.',
     'error.liveChanged': 'The live item changed. Showing the latest version.',
+    'error.sectionsChanged': 'The live sections changed. Showing the latest version.',
     'error.unavailable': 'Quelea is not responding.',
     'error.uncertain': 'The action may still complete. Check the current state before trying again.',
     'error.pending': 'The previous action is still running. Check the current state before trying again.',
@@ -243,6 +244,7 @@ const TEXTS = {
     'conn.offline': 'Inte ansluten',
     'error.changed': 'Någon annan hann ändra schemat först. Visar den senaste versionen.',
     'error.liveChanged': 'Det aktiva objektet har ändrats. Visar den senaste versionen.',
+    'error.sectionsChanged': 'De aktiva delarna har ändrats. Visar den senaste versionen.',
     'error.unavailable': 'Quelea svarar inte.',
     'error.uncertain': 'Åtgärden kan fortfarande slutföras. Kontrollera läget innan du försöker igen.',
     'error.pending': 'Den föregående åtgärden pågår fortfarande. Kontrollera läget innan du försöker igen.',
@@ -383,7 +385,13 @@ async function run(action) {
       loadSchedule();
     } else if (e.code === 'live_item_changed') {
       toast(t('error.liveChanged'));
+      clearSections();
       refreshState().catch(() => {});
+    } else if (e.code === 'live_sections_changed') {
+      toast(t('error.sectionsChanged'));
+      expectedSectionsVersion = null;
+      clearSections();
+      loadSections();
     } else if (e.code === 'unavailable') {
       toast(t('error.unavailable'));
     } else if (e.code === 'outcome_unknown' || e.code === 'command_in_progress') {
@@ -405,6 +413,7 @@ async function run(action) {
 let live = null;          // the latest LiveState
 let sections = null;      // the latest LiveSections
 let sectionsRequest = 0;
+let expectedSectionsVersion = null;
 let liveVersion = 0;
 let liveEventVersion = 0;
 let stateRequest = 0;
@@ -487,11 +496,12 @@ function renderSections() {
   list.replaceChildren();
   if (!sections || !live || !sections.itemId || sections.itemId !== live.itemId) return;
   const itemId = sections.itemId;
+  const sectionsVersion = sections.sectionsVersion;
   sections.sections.forEach((section, index) => {
     const hasText = section.lines.length > 0;
     const item = el('li', {
       class: (hasText ? '' : 'slide ') + (index === sections.sectionIndex ? 'current' : ''),
-      onclick: () => run(() => commandState(() => api.post('/live/section', { itemId, index })))
+      onclick: () => run(() => commandState(() => api.post('/live/section', { itemId, sectionsVersion, index })))
     },
     section.title ? el('span', { class: 'stitle ' + sectionKind(section.title) }, section.title) : null,
     hasText ? section.lines.join('\n') : t('live.slide') + ' ' + (index + 1));
@@ -519,6 +529,12 @@ function scrollToCurrent() {
   if (current && !$('tab-live').hidden) current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
+function clearSections() {
+  sectionsRequest++;
+  sections = null;
+  renderSections();
+}
+
 async function loadSections() {
   const request = ++sectionsRequest;
   const itemId = live && live.itemId;
@@ -529,9 +545,11 @@ async function loadSections() {
   if (!itemId) return;
   const version = liveVersion;
   const result = await run(() => api.get('/live/sections'));
-  if (request !== sectionsRequest || !result || !live || live.itemId !== itemId || result.itemId !== itemId) return;
+  if (request !== sectionsRequest || !result || !live || live.itemId !== itemId || result.itemId !== itemId
+      || !result.sectionsVersion || (expectedSectionsVersion && result.sectionsVersion !== expectedSectionsVersion)) return;
   if (version !== liveVersion) result.sectionIndex = live.sectionIndex;
   sections = result;
+  expectedSectionsVersion = null;
   renderSections();
 }
 
@@ -541,7 +559,11 @@ function applyState(state) {
   liveVersion++;
   live = state;
   renderLive();
-  if (itemChanged) loadSections();
+  if (itemChanged) {
+    expectedSectionsVersion = null;
+    clearSections();
+    loadSections();
+  }
   else markSection(state.sectionIndex);
 }
 
@@ -994,6 +1016,8 @@ function handleMessage(message) {
         live.media = null;
       }
       renderLive();
+      expectedSectionsVersion = null;
+      clearSections();
       loadSections();
       if (schedule) loadSchedule();
       break;
@@ -1004,6 +1028,14 @@ function handleMessage(message) {
       live.sectionIndex = data.index;
       if (sections && sections.itemId === data.itemId) markSection(data.index);
       else loadSections();
+      break;
+    case 'live.sections':
+      if (!live || live.itemId !== data.itemId) break;
+      liveEventVersion++;
+      liveVersion++;
+      expectedSectionsVersion = data.sectionsVersion;
+      clearSections();
+      loadSections();
       break;
     case 'live.media':
       if (live && live.itemId === data.itemId) {
@@ -1069,6 +1101,7 @@ function signedOut(message) {
   socket = null;
   if (ws) ws.close();
   live = sections = schedule = null;
+  expectedSectionsVersion = null;
   sectionsRequest++;
   liveVersion++;
   liveEventVersion++;

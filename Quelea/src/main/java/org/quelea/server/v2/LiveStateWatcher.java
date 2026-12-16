@@ -51,6 +51,7 @@ final class LiveStateWatcher {
     private final ListChangeListener<IndexedDisplayable> scheduleListener = change -> scheduleChanged();
     private Displayable lastLive;
     private String lastLiveItemId;
+    private String lastSectionsVersion;
     private boolean settleScheduled;
     private String lastSectionItem;
     private int lastSectionIndex = Integer.MIN_VALUE;
@@ -137,6 +138,7 @@ final class LiveStateWatcher {
 
         lastLive = lp.getDisplayable();
         lastLiveItemId = reader.liveItemId();
+        lastSectionsVersion = reader.sections().sectionsVersion();
     }
 
     private void scheduleMedia() {
@@ -182,7 +184,9 @@ final class LiveStateWatcher {
         // setDisplayable is also called when the same item is shown again,
         // for example to jump to a section: only a new item is a live.item.
         String itemId = reader.liveItemId();
-        if (d != lastLive || !Objects.equals(itemId, lastLiveItemId)) {
+        String sectionsVersion = reader.sections().sectionsVersion();
+        boolean itemChanged = d != lastLive || !Objects.equals(itemId, lastLiveItemId);
+        if (itemChanged) {
             lastLive = d;
             lastLiveItemId = itemId;
             bus.publish(new RemoteEvent.LiveItemChanged(
@@ -194,7 +198,10 @@ final class LiveStateWatcher {
             // The new item may play by itself (videos can start on going
             // live, timers always do); say so after live.item.
             scheduleMedia();
+        } else if (!Objects.equals(sectionsVersion, lastSectionsVersion)) {
+            bus.publish(new RemoteEvent.LiveSectionsChanged(itemId, sectionsVersion));
         }
+        lastSectionsVersion = sectionsVersion;
         publishSection();
     }
 

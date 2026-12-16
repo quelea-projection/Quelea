@@ -94,12 +94,13 @@ public interface QueleaControl {
      * Select a section of the live item.
      *
      * @param itemId the expected live item's ID.
+     * @param sectionsVersion the expected version of its displayed sections.
      * @param index the zero-based section index.
      * @return the new state.
      * @throws IllegalArgumentException if the index is out of range.
-     * @throws ApiException if the expected item is no longer live.
+     * @throws ApiException if the expected item or its sections have changed.
      */
-    LiveState gotoSection(String itemId, int index);
+    LiveState gotoSection(String itemId, String sectionsVersion, int index);
 
     /**
      * Put the next schedule item live.

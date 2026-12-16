@@ -63,7 +63,7 @@ All endpoints in this section require at least view scope.
 | --- | --- |
 | `GET /state` | Current `LiveState`, described below. |
 | `GET /schedule` | `{revision, items}`; each item has `{id, type, title, live, preview}`. |
-| `GET /live/sections` | `{itemId, sectionIndex, sections}`; each section has `{title, lines, chordLines, chorded}`. |
+| `GET /live/sections` | `{itemId, sectionIndex, sectionsVersion, sections}`; each section has `{title, lines, chordLines, chorded}`. |
 | `GET /schedule/items/{id}/slides/{index}.png` | PNG for a presentation, PDF or image group slide. |
 
 `LiveState` has `{itemId, title, itemType, sectionIndex, sectionCount, logo,
@@ -81,7 +81,7 @@ These routes require control scope and return the resulting `LiveState`.
 | --- | --- |
 | `POST /live/next`, `POST /live/prev` | Next / previous section. |
 | `POST /live/item/next`, `POST /live/item/prev` | Next / previous schedule item. |
-| `POST /live/section` | `{ "itemId": "it_…", "index": 0 }` selects a section of the named live item. |
+| `POST /live/section` | `{ "itemId": "it_…", "sectionsVersion": "…", "index": 0 }` selects a section of the named live item. |
 | `POST /schedule/items/{id}/live` | Put an item live. |
 | `PUT /live/screen` | Any of `{ "logo": true, "black": false, "clear": false }`; omitted or null fields are unchanged. |
 | `PUT /recording` | `{ "recording": true }`. |
@@ -89,10 +89,11 @@ These routes require control scope and return the resulting `LiveState`.
 | `PUT /live/media` | `{ "position": 0.5, "loop": true }`; either field may be omitted. Timers cannot seek or loop. |
 | `PUT /live/theme` | `{ "name": "Theme name" }`. |
 
-For a section selection, use the `itemId` from the sections response. If the
-live item has changed, the command is refused with 409 `live_item_changed`;
-refresh the live state and sections before allowing another selection. The
-item ID is required and is checked when the command executes.
+For a section selection, use the `itemId` and opaque `sectionsVersion` from
+the same sections response. If the item or its displayed sections have changed, the
+command is refused with 409 `live_item_changed` or `live_sections_changed`;
+refresh the live state and sections before allowing another selection. Both
+values are required and checked when the command executes.
 
 For example:
 
@@ -174,6 +175,7 @@ there is no event replay API. Send `{"type":"ping"}` to receive
 | --- | --- |
 | `live.item` | `itemId`, `title`, `itemType`, `sectionCount`, `canClear` |
 | `live.section` | `itemId`, `index` |
+| `live.sections` | `itemId`, `sectionsVersion`; discard and reload sections. |
 | `live.screen` | `logo`, `black`, `clear` |
 | `live.media` | `itemId`, `media` (position is not sent in events) |
 | `live.text` | `text` |
@@ -190,8 +192,9 @@ may omit Origin.
 
 `/api/v2/public/ws` needs no auth when public lyrics are enabled. Its snapshot
 contains the `/public/live` object, and it receives only `live.item`,
-`live.section`, `live.screen` and `live.text` events. Fetch `/public/live`
-after item or section changes to obtain current lyrics and references.
+`live.section`, `live.sections`, `live.screen` and `live.text` events. Fetch
+`/public/live` after item, section or sections changes to obtain current lyrics
+and references.
 
 ## Errors and retries
 

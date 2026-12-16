@@ -186,10 +186,13 @@ final class FxQueleaControl implements QueleaControl {
     }
 
     @Override
-    public LiveState gotoSection(String itemId, int index) {
+    public LiveState gotoSection(String itemId, String sectionsVersion, int index) {
         return command(() -> {
             if (itemId == null || !itemId.equals(reader.liveItemId())) {
                 throw new ApiException(409, "live_item_changed", "The live item has changed");
+            }
+            if (sectionsVersion == null || !sectionsVersion.equals(reader.sections().sectionsVersion())) {
+                throw new ApiException(409, "live_sections_changed", "The live sections have changed");
             }
             LivePanel lp = mainPanel.getLivePanel();
             Displayable d = lp.getDisplayable();

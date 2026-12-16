@@ -9,6 +9,10 @@ import org.quelea.data.GlobalThemeStore;
 import org.quelea.data.displayable.SongDisplayable;
 import org.quelea.data.displayable.WebDisplayable;
 import org.quelea.data.displayable.PresentationDisplayable;
+import org.quelea.data.displayable.TextSection;
+import org.quelea.server.v2.ItemIds;
+import org.quelea.server.v2.RemoteEvent;
+import org.quelea.server.v2.RemoteEventBus;
 import org.quelea.services.utils.QueleaPropertyKeys;
 import org.quelea.services.utils.QueleaProperties;
 import org.quelea.services.utils.Utils;
@@ -22,6 +26,54 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 
 /** Checks the real preview-to-live path for two occurrences of one song. */
 class ScheduleOccurrencePanelTest {
+    @Test
+    void goingLiveAgainAfterEditingSameSongNotifiesRemoteClients() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        var dispatcher = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var events = new java.util.concurrent.CopyOnWriteArrayList<RemoteEvent>();
+        try {
+            var busConstructor = RemoteEventBus.class.getDeclaredConstructor(java.util.concurrent.ExecutorService.class);
+            busConstructor.setAccessible(true);
+            RemoteEventBus bus = busConstructor.newInstance(dispatcher);
+            bus.subscribe((sequence, event) -> events.add(event));
+            onFx(() -> {
+                TestMainPanel main = createPanel();
+                Class<?> watcherType = Class.forName("org.quelea.server.v2.LiveStateWatcher");
+                var watcherConstructor = watcherType.getDeclaredConstructors()[0];
+                watcherConstructor.setAccessible(true);
+                Object watcher = watcherConstructor.newInstance(main, null, new ItemIds(), bus, null);
+                var liveChanged = watcherType.getDeclaredMethod("liveChanged", org.quelea.data.displayable.Displayable.class);
+                liveChanged.setAccessible(true);
+                main.live.addDisplayableListener(d -> {
+                    try {
+                        liveChanged.invoke(watcher, d);
+                    } catch (ReflectiveOperationException ex) {
+                        throw new RuntimeException(ex);
+                    }
+                });
+                SongDisplayable song = new SongDisplayable.Builder("Song", "Author")
+                        .lyrics("Verse 1\nFirst\n\nVerse 2\nSecond").get();
+                main.schedule.list.add(song);
+                var occurrence = main.schedule.list.getItems().getFirst();
+                main.preview.setScheduleItem(occurrence, 0);
+                main.preview.goLive();
+                song.addSection(1, new TextSection("Inserted", new String[]{"New words"}, null, false));
+                main.preview.setScheduleItem(occurrence, 0);
+                main.preview.goLive();
+                assertEquals(3, main.live.getLyricsPanel().getLyricsList().getItems().size());
+                assertTrue(main.live.showsScheduleItem(occurrence));
+                return null;
+            });
+            dispatcher.submit(() -> { }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(1, events.stream().filter(RemoteEvent.LiveSectionsChanged.class::isInstance).count());
+        } finally {
+            dispatcher.shutdownNow();
+            onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); QueleaApp.get().setProjectionWindow(previousProjection); return null; });
+        }
+    }
+
     @Test
     void webRefreshStopsOnReplacementAndRemoval() throws Exception {
         assumeAvailable();

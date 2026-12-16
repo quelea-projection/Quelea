@@ -24,9 +24,10 @@ function client() {
     el = (tag, attributes, ...children) => ({ attributes, children, classList: { toggle() {} } });
     renderLive = () => {};
     scrollToCurrent = () => {};
+    toast = () => {};
     api.get = path => new Promise((resolve, reject) => requests.push({ path, resolve, reject }));
-    api.post = (path, body) => new Promise(resolve => commands.push({ path, body, resolve }));
-    api.put = (path, body) => new Promise(resolve => commands.push({ path, body, resolve }));
+    api.post = (path, body) => new Promise((resolve, reject) => commands.push({ path, body, resolve, reject }));
+    api.put = (path, body) => new Promise((resolve, reject) => commands.push({ path, body, resolve, reject }));
   `, context);
   return {
     exec: code => vm.runInContext(code, context),
@@ -38,23 +39,23 @@ test('sections only render for the latest request and live item', async () => {
   const c = client();
   c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
           applyState({ itemId: 'b', sectionIndex: 0 });`);
-  c.exec(`requests[1].resolve({ itemId: 'b', sectionIndex: 0, sections: [{ title: 'B', lines: ['B'] }] })`);
+  c.exec(`requests[1].resolve({ itemId: 'b', sectionIndex: 0, sectionsVersion: 'v1', sections: [{ title: 'B', lines: ['B'] }] })`);
   await c.flush();
   assert.equal(c.exec('list.children[0].children[1]'), 'B');
-  c.exec(`requests[0].resolve({ itemId: 'a', sectionIndex: 0, sections: [{ title: 'A', lines: ['A'] }] })`);
+  c.exec(`requests[0].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v1', sections: [{ title: 'A', lines: ['A'] }] })`);
   await c.flush();
   assert.equal(c.exec('list.children[0].children[1]'), 'B');
 
   c.exec('loadSections(); loadSections();');
-  c.exec(`requests[3].resolve({ itemId: 'b', sectionIndex: 0, sections: [{ title: 'New', lines: ['New'] }] })`);
+  c.exec(`requests[3].resolve({ itemId: 'b', sectionIndex: 0, sectionsVersion: 'v2', sections: [{ title: 'New', lines: ['New'] }] })`);
   await c.flush();
-  c.exec(`requests[2].resolve({ itemId: 'b', sectionIndex: 0, sections: [{ title: 'Old', lines: ['Old'] }] })`);
+  c.exec(`requests[2].resolve({ itemId: 'b', sectionIndex: 0, sectionsVersion: 'v1', sections: [{ title: 'Old', lines: ['Old'] }] })`);
   await c.flush();
   assert.equal(c.exec('list.children[0].children[1]'), 'New');
 
   c.exec(`handleMessage({ type: 'live.item', seq: 1, data: { itemId: 'c', title: 'C' } })`);
   assert.equal(c.exec('list.children.length'), 0, 'old controls disappear immediately');
-  c.exec(`requests[4].resolve({ itemId: 'b', sectionIndex: 0, sections: [{ title: 'B', lines: ['B'] }] })`);
+  c.exec(`requests[4].resolve({ itemId: 'b', sectionIndex: 0, sectionsVersion: 'v1', sections: [{ title: 'B', lines: ['B'] }] })`);
   await c.flush();
   assert.equal(c.exec('list.children.length'), 0, 'response for another item is discarded');
 });
@@ -62,10 +63,11 @@ test('sections only render for the latest request and live item', async () => {
 test('selection targets its rendered item and old command responses cannot restore it', async () => {
   const c = client();
   c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
-          requests[0].resolve({ itemId: 'a', sectionIndex: 0, sections: [{ title: 'A', lines: ['A'] }] });`);
+          requests[0].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v1', sections: [{ title: 'A', lines: ['A'] }] });`);
   await c.flush();
   c.exec('list.children[0].attributes.onclick()');
   assert.equal(c.exec('commands[0].body.itemId'), 'a');
+  assert.equal(c.exec('commands[0].body.sectionsVersion'), 'v1');
   assert.equal(c.exec('commands[0].body.index'), 0);
   c.exec(`handleMessage({ type: 'live.item', seq: 1, data: { itemId: 'b', title: 'B' } });
           commands[0].resolve({ itemId: 'a', sectionIndex: 0 });`);
@@ -74,17 +76,66 @@ test('selection targets its rendered item and old command responses cannot resto
   assert.equal(c.exec('list.children.length'), 0);
 });
 
+test('edited sections clear old controls and discard old section responses', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
+          requests[0].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v1',
+            sections: [{ title: 'Old', lines: ['Old'] }] });`);
+  await c.flush();
+  c.exec(`loadSections();
+          handleMessage({ type: 'live.sections', seq: 1, data: { itemId: 'a', sectionsVersion: 'v2' } });`);
+  assert.equal(c.exec('list.children.length'), 0, 'stale controls disappear before the new response');
+  c.exec(`requests[1].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v1',
+            sections: [{ title: 'Old', lines: ['Old'] }] });
+          requests[2].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v2',
+            sections: [{ title: 'New', lines: ['New'] }] });`);
+  await c.flush();
+  assert.equal(c.exec('list.children[0].children[1]'), 'New');
+  c.exec('list.children[0].attributes.onclick()');
+  assert.equal(c.exec('commands[0].body.sectionsVersion'), 'v2');
+});
+
+test('a rejected stale selection clears the controls and reloads sections', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
+          requests[0].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v1',
+            sections: [{ title: 'Old', lines: ['Old'] }] });`);
+  await c.flush();
+  c.exec(`list.children[0].attributes.onclick();
+          commands[0].reject(new ApiError(409, 'live_sections_changed', 'changed'));`);
+  await c.flush();
+  assert.equal(c.exec('list.children.length'), 0);
+  c.exec(`requests[1].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v2',
+            sections: [{ title: 'New', lines: ['New'] }] });`);
+  await c.flush();
+  assert.equal(c.exec('list.children[0].children[1]'), 'New');
+});
+
+test('replacing a live item with the same occurrence ID clears its old controls', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
+          requests[0].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v1',
+            sections: [{ title: 'Old', lines: ['Old'] }] });`);
+  await c.flush();
+  c.exec(`handleMessage({ type: 'live.item', seq: 1, data: { itemId: 'a', title: 'Replaced' } });`);
+  assert.equal(c.exec('list.children.length'), 0);
+  c.exec(`requests[1].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v2',
+            sections: [{ title: 'New', lines: ['New'] }] });`);
+  await c.flush();
+  assert.equal(c.exec('list.children[0].children[1]'), 'New');
+});
+
 test('a section event received during a request stays selected', async () => {
   const c = client();
   c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
           handleMessage({ type: 'live.section', seq: 1, data: { itemId: 'a', index: 1 } });
-          requests[1].resolve({ itemId: 'a', sectionIndex: 1, sections: [
+          requests[1].resolve({ itemId: 'a', sectionIndex: 1, sectionsVersion: 'v1', sections: [
             { title: 'First', lines: ['1'] }, { title: 'Second', lines: ['2'] }
           ] });`);
   await c.flush();
   c.exec(`loadSections();
           handleMessage({ type: 'live.section', seq: 2, data: { itemId: 'a', index: 0 } });
-          requests[2].resolve({ itemId: 'a', sectionIndex: 1, sections: [
+          requests[2].resolve({ itemId: 'a', sectionIndex: 1, sectionsVersion: 'v1', sections: [
             { title: 'First', lines: ['1'] }, { title: 'Second', lines: ['2'] }
           ] });`);
   await c.flush();
@@ -96,7 +147,7 @@ test('a delayed state read cannot undo a newer live item event', async () => {
   c.exec(`applyState({ itemId: 'a', title: 'A', sectionIndex: 0 });
           refreshState();
           handleMessage({ type: 'live.item', seq: 1, data: { itemId: 'b', title: 'B' } });
-          requests[2].resolve({ itemId: 'b', sectionIndex: 0, sections: [{ title: 'B', lines: ['B'] }] });`);
+          requests[2].resolve({ itemId: 'b', sectionIndex: 0, sectionsVersion: 'v1', sections: [{ title: 'B', lines: ['B'] }] });`);
   await c.flush();
   c.exec(`requests[1].resolve({ itemId: 'a', title: 'A', sectionIndex: 0 })`);
   await c.flush();

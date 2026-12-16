@@ -66,7 +66,7 @@ public final class EventHub implements RemoteEventBus.Listener, AutoCloseable {
     static final int MAX_PENDING_MESSAGES = 256;
     static final int MAX_PENDING_BYTES = 1024 * 1024;
 
-    private static final Set<String> PUBLIC_TYPES = Set.of("live.item", "live.section", "live.screen", "live.text");
+    private static final Set<String> PUBLIC_TYPES = Set.of("live.item", "live.section", "live.sections", "live.screen", "live.text");
     private static final Logger LOGGER = LoggerUtils.getLogger();
 
     private final QueleaControl control;

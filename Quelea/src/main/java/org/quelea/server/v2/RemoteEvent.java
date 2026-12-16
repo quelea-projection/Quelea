@@ -64,6 +64,14 @@ public sealed interface RemoteEvent {
         }
     }
 
+    /** The live item's sections changed without changing its occurrence ID. */
+    record LiveSectionsChanged(String itemId, String sectionsVersion) implements RemoteEvent {
+        @Override
+        public String type() {
+            return "live.sections";
+        }
+    }
+
     /**
      * The logo, black or clear state of the projection changed.
      *

@@ -161,7 +161,9 @@ final class LiveReader {
                 sections.add(new LiveSections.Section(null, List.of(), null));
             }
         }
-        return new LiveSections(liveItemId(), sectionIndex(), sections);
+        // The occurrence can be replaced without changing its ID. Include
+        // the displayed object as well as the section text in the version.
+        return LiveSections.forSource(liveItemId(), sectionIndex(), sections, ids.idFor(d));
     }
 
     /** Read all public live fields in one uninterrupted FX-thread operation. */

@@ -90,7 +90,13 @@ final class ApiHandler extends Handler.Abstract {
                     || body.get("itemId").getAsString().isBlank()) {
                 throw ApiException.badRequest("\"itemId\" must be a non-empty string");
             }
-            return control.gotoSection(body.get("itemId").getAsString(), Json.requireInt(body, "index"));
+            if (!body.has("sectionsVersion") || !body.get("sectionsVersion").isJsonPrimitive()
+                    || !body.get("sectionsVersion").getAsJsonPrimitive().isString()
+                    || body.get("sectionsVersion").getAsString().isBlank()) {
+                throw ApiException.badRequest("\"sectionsVersion\" must be a non-empty string");
+            }
+            return control.gotoSection(body.get("itemId").getAsString(),
+                    body.get("sectionsVersion").getAsString(), Json.requireInt(body, "index"));
         });
         route("PUT", "/live/screen", Scope.CONTROL, call -> {
             JsonObject body = call.body();

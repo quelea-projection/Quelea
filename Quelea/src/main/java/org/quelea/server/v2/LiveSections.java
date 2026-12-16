@@ -17,6 +17,10 @@
  */
 package org.quelea.server.v2;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -27,11 +31,29 @@ import java.util.List;
  * @param sectionIndex the zero-based selected section, or -1.
  * @param sections the sections in order; slides of presentations, PDFs and
  * image groups have no text.
+ * @param sectionsVersion opaque version of the section contents.
  */
-public record LiveSections(String itemId, int sectionIndex, List<Section> sections) {
+public record LiveSections(String itemId, int sectionIndex, List<Section> sections, String sectionsVersion) {
+
+    public LiveSections(String itemId, int sectionIndex, List<Section> sections) {
+        this(itemId, sectionIndex, sections, versionOf(sections, ""));
+    }
 
     public LiveSections {
         sections = List.copyOf(sections);
+    }
+
+    static LiveSections forSource(String itemId, int sectionIndex, List<Section> sections, String sourceId) {
+        return new LiveSections(itemId, sectionIndex, sections, versionOf(sections, sourceId));
+    }
+
+    private static String versionOf(List<Section> sections, String sourceId) {
+        try {
+            byte[] content = Json.write(new Object[]{sourceId, sections}).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
     }
 
     /**

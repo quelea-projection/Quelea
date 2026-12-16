@@ -42,6 +42,7 @@ class ScheduleOccurrenceIntegrationTest {
         var switchBeforeCommand = new java.util.concurrent.atomic.AtomicBoolean();
         var firstId = new java.util.concurrent.atomic.AtomicReference<String>();
         var secondId = new java.util.concurrent.atomic.AtomicReference<String>();
+        var sectionsVersion = new java.util.concurrent.atomic.AtomicReference<String>();
         var selected = new java.util.concurrent.atomic.AtomicInteger();
         FxQueleaControl control = onFx(() -> {
             TestMainPanel main = withoutConstructor(TestMainPanel.class);
@@ -61,6 +62,7 @@ class ScheduleOccurrenceIntegrationTest {
             live.setScheduleItem(first, 0);
             LiveReader reader = new LiveReader(main, toolbar, new ItemIds(), () -> 0);
             firstId.set(reader.liveItemId());
+            sectionsVersion.set(reader.sections().sectionsVersion());
             FxCall fx = new FxCall(task -> Platform.runLater(() -> {
                 if (switchBeforeCommand.getAndSet(false)) {
                     live.setScheduleItem(second, 0);
@@ -72,15 +74,80 @@ class ScheduleOccurrenceIntegrationTest {
             }), Platform::isFxApplicationThread);
             return new FxQueleaControl(main, toolbar, reader, () -> 0, fx, null);
         });
-        assertEquals(1, control.gotoSection(firstId.get(), 1).sectionIndex());
+        assertEquals(1, control.gotoSection(firstId.get(), sectionsVersion.get(), 1).sectionIndex());
         switchBeforeCommand.set(true);
-        ApiException error = assertThrows(ApiException.class, () -> control.gotoSection(firstId.get(), 1));
+        ApiException error = assertThrows(ApiException.class, () -> control.gotoSection(firstId.get(), sectionsVersion.get(), 1));
         assertEquals(409, error.getStatus());
         assertEquals("live_item_changed", error.getCode());
         onFx(() -> null);
         assertEquals(0, selected.get());
         assertNotEquals(firstId.get(), secondId.get(), "duplicate occurrences have distinct IDs");
-        assertEquals(1, control.gotoSection(secondId.get(), 1).sectionIndex());
+        assertEquals(1, control.gotoSection(secondId.get(), sectionsVersion.get(), 1).sectionIndex());
+    }
+
+    @Test
+    void editedLiveSectionsAreAnnouncedAndStaleSelectionIsRejected() throws Exception {
+        assumeAvailable();
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            RemoteEventBus bus = new RemoteEventBus(executor);
+            var events = new CopyOnWriteArrayList<RemoteEvent>();
+            bus.subscribe((sequence, event) -> events.add(event));
+            onFx(() -> {
+                TestMainPanel main = withoutConstructor(TestMainPanel.class);
+                TestLivePanel live = withoutConstructor(TestLivePanel.class);
+                TestLyricsPanel lyrics = withoutConstructor(TestLyricsPanel.class);
+                lyrics.list = new SelectLyricsList();
+                live.lyrics = lyrics;
+                main.live = live;
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                SongDisplayable song = new SongDisplayable.Builder("Song", "Author")
+                        .lyrics("Verse 1\nFirst\n\nVerse 2\nSecond").get();
+                IndexedDisplayable occurrence = new IndexedDisplayable(song, 0);
+                live.setScheduleItem(occurrence, 0);
+                lyrics.list.getItems().setAll(song.getSections());
+                lyrics.list.getSelectionModel().select(0);
+                LiveStateWatcher watcher = new LiveStateWatcher(main, toolbar, new ItemIds(), bus, null);
+                LiveReader reader = watcher.reader();
+                FxQueleaControl control = new FxQueleaControl(main, toolbar, reader, () -> 0, FxCall.fx(), null);
+                var changed = LiveStateWatcher.class.getDeclaredMethod("liveChanged", Displayable.class);
+                changed.setAccessible(true);
+                changed.invoke(watcher, song);
+                String itemId = reader.liveItemId();
+                String oldVersion = reader.sections().sectionsVersion();
+
+                song.addSection(1, new TextSection("Inserted", new String[]{"New words"}, null, false));
+                lyrics.list.getItems().setAll(song.getSections());
+                lyrics.list.getSelectionModel().select(0);
+                changed.invoke(watcher, song);
+                String newVersion = reader.sections().sectionsVersion();
+                assertNotEquals(oldVersion, newVersion);
+                ApiException stale = assertThrows(ApiException.class, () -> control.gotoSection(itemId, oldVersion, 1));
+                assertEquals("live_sections_changed", stale.getCode());
+                assertEquals(0, lyrics.list.getSelectionModel().getSelectedIndex());
+                assertEquals(1, control.gotoSection(itemId, newVersion, 1).sectionIndex());
+                changed.invoke(watcher, song);
+
+                SongDisplayable replacement = new SongDisplayable(song);
+                live.setScheduleItem(occurrence.withDisplayable(replacement, 0), 0);
+                lyrics.list.getItems().setAll(replacement.getSections());
+                lyrics.list.getSelectionModel().select(0);
+                assertEquals(itemId, reader.liveItemId(), "replacement retains its occurrence ID");
+                assertNotEquals(newVersion, reader.sections().sectionsVersion(),
+                        "a replacement has a new version even if its text is the same");
+                assertEquals("live_sections_changed", assertThrows(ApiException.class,
+                        () -> control.gotoSection(itemId, newVersion, 1)).getCode());
+                changed.invoke(watcher, replacement);
+                return null;
+            });
+            executor.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            var updates = events.stream().filter(RemoteEvent.LiveSectionsChanged.class::isInstance)
+                    .map(RemoteEvent.LiveSectionsChanged.class::cast).toList();
+            assertEquals(1, updates.size(), "only the edit, not a selection, changes the sections version");
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test

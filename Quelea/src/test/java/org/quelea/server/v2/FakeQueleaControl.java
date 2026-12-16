@@ -131,9 +131,12 @@ final class FakeQueleaControl implements QueleaControl {
     }
 
     @Override
-    public LiveState gotoSection(String itemId, int index) {
+    public LiveState gotoSection(String itemId, String sectionsVersion, int index) {
         if (!"it_1".equals(itemId)) {
             throw new ApiException(409, "live_item_changed", "The live item has changed");
+        }
+        if (!sectionsAt(section).sectionsVersion().equals(sectionsVersion)) {
+            throw new ApiException(409, "live_sections_changed", "The live sections have changed");
         }
         calls.add("gotoSection " + index);
         if (index < 0 || index >= 3) {
