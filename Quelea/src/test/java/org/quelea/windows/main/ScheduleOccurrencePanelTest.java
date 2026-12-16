@@ -1,15 +1,22 @@
 package org.quelea.windows.main;
 
+import com.sun.star.lang.XComponent;
+import com.sun.star.lang.XEventListener;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import javafx.geometry.BoundingBox;
 import org.junit.jupiter.api.Test;
 import org.quelea.data.GlobalThemeStore;
+import org.quelea.data.Schedule;
 import org.quelea.data.displayable.SongDisplayable;
 import org.quelea.data.displayable.WebDisplayable;
 import org.quelea.data.displayable.PresentationDisplayable;
 import org.quelea.data.displayable.TextSection;
+import org.quelea.data.powerpoint.OOPresentation;
+import org.quelea.data.powerpoint.Presentation;
+import org.quelea.data.powerpoint.PresentationSlide;
 import org.quelea.server.v2.ItemIds;
 import org.quelea.server.v2.RemoteEvent;
 import org.quelea.server.v2.RemoteEventBus;
@@ -231,6 +238,116 @@ class ScheduleOccurrencePanelTest {
             else QueleaProperties.get().setProperty(QueleaPropertyKeys.usePpKey, previousSetting);
             onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); QueleaApp.get().setProjectionWindow(previousProjection); return null; });
         }
+    }
+
+    @Test
+    void removedOpenOfficeDeckClosesOnGoingLiveWithASong() throws Exception {
+        withOpenOfficeDeck((main, deck) -> {
+            var list = main.schedule.list;
+            var song = new SongDisplayable.Builder("Song", "").lyrics("Words").get();
+            list.add(deck);
+            list.add(deck);
+            main.live.setScheduleItem(list.getItems().getLast(), 0);
+            list.removeCurrentItem();
+            main.live.setDisplayable(song, 0);
+            assertEquals(0, deck.document.closes, "the other schedule entry still owns the document");
+
+            main.live.setScheduleItem(list.getItems().getFirst(), 0);
+            list.getSelectionModel().clearAndSelect(0);
+            list.removeCurrentItem();
+            assertTrue(list.isEmpty());
+            assertSame(deck, main.live.getDisplayable());
+            assertEquals(0, deck.document.closes, "removing the last entry must keep the live deck usable");
+            main.live.setDisplayable(song, 0);
+            assertEquals(1, deck.document.closes);
+        });
+    }
+
+    @Test
+    void removedOpenOfficeDeckStaysOpenUntilPreviewReleasesIt() throws Exception {
+        withOpenOfficeDeck((main, deck) -> {
+            var list = main.schedule.list;
+            list.add(deck);
+            main.live.setScheduleItem(list.getItems().getFirst(), 0);
+            list.removeCurrentItem();
+            list.add(deck);
+            main.live.removeDisplayable();
+            assertEquals(0, deck.document.closes, "adding the deck back cancels its pending disposal");
+
+            var row = list.getItems().getFirst();
+            main.preview.setScheduleItem(row, 0);
+            main.live.setScheduleItem(row, 0);
+            list.clearSchedule();
+            main.live.removeDisplayable();
+            assertEquals(0, deck.document.closes, "preview still owns the document");
+            main.preview.removeDisplayable();
+            assertEquals(1, deck.document.closes);
+        });
+    }
+
+    @Test
+    void shutdownClosesADeckRetainedAfterScheduleReplacement() throws Exception {
+        withOpenOfficeDeck((main, deck) -> {
+            var list = main.schedule.list;
+            list.add(deck);
+            var replacement = new Schedule();
+            replacement.add(deck);
+            list.setSchedule(replacement);
+            assertEquals(0, deck.document.closes, "the replacement schedule retained the same deck");
+            main.live.setScheduleItem(list.getItems().getFirst(), 0);
+            list.setSchedule(new Schedule());
+            assertEquals(0, deck.document.closes);
+            list.disposeAllItems();
+            assertEquals(1, deck.document.closes);
+        });
+    }
+
+    private void withOpenOfficeDeck(BiConsumer<TestMainPanel, TestDeck> test) throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        var properties = QueleaProperties.get();
+        boolean previousClear = properties.getClearLiveOnRemove();
+        String previousPP = properties.getProperty(QueleaPropertyKeys.usePpKey);
+        try {
+            properties.setClearLiveOnRemove(false);
+            properties.setProperty(QueleaPropertyKeys.usePpKey, "false");
+            onFx(() -> {
+                var main = createPanel();
+                var deck = withoutConstructor(TestDeck.class);
+                var office = withoutConstructor(OOPresentation.class);
+                deck.document = new TestOfficeDocument();
+                var documentField = OOPresentation.class.getDeclaredField("doc");
+                documentField.setAccessible(true);
+                documentField.set(office, deck.document);
+                var backend = PresentationDisplayable.class.getDeclaredField("ooPresentation");
+                backend.setAccessible(true);
+                backend.set(deck, office);
+                test.accept(main, deck);
+                return null;
+            });
+        } finally {
+            properties.setClearLiveOnRemove(previousClear);
+            if (previousPP == null) properties.remove(QueleaPropertyKeys.usePpKey);
+            else properties.setProperty(QueleaPropertyKeys.usePpKey, previousPP);
+            onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); QueleaApp.get().setProjectionWindow(previousProjection); return null; });
+        }
+    }
+
+    private static final class TestDeck extends PresentationDisplayable implements Presentation {
+        private TestOfficeDocument document;
+        private TestDeck() throws java.io.IOException { super(null); }
+        @Override public String getPreviewText() { return "Test deck"; }
+        @Override public Presentation getPresentation() { return this; }
+        @Override public PresentationSlide[] getSlides() { return new PresentationSlide[0]; }
+        @Override public PresentationSlide getSlide(int index) { throw new IndexOutOfBoundsException(index); }
+    }
+
+    private static final class TestOfficeDocument implements XComponent {
+        private int closes;
+        @Override public void addEventListener(XEventListener listener) { }
+        @Override public void removeEventListener(XEventListener listener) { }
+        @Override public void dispose() { closes++; }
     }
 
     private static TestMainPanel createPanel() throws Exception {

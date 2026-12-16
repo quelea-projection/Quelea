@@ -29,8 +29,6 @@ import javafx.stage.WindowEvent;
 import org.javafx.dialog.Dialog;
 import org.quelea.data.Schedule;
 import org.quelea.data.ScheduleSaver;
-import org.quelea.data.displayable.Displayable;
-import org.quelea.data.displayable.IndexedDisplayable;
 import org.quelea.data.powerpoint.OOUtils;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.LoggerUtils;
@@ -107,12 +105,7 @@ public class ExitActionHandler implements EventHandler<ActionEvent> {
         LOGGER.log(Level.INFO, "Hiding main window...");
         mainWindow.hide();
         LOGGER.log(Level.INFO, "Cleaning up displayables before exiting..");
-        for (IndexedDisplayable d : mainWindow.getMainPanel().getSchedulePanel().getScheduleList().itemsProperty().get()) {
-            if (d != null) {
-                LOGGER.log(Level.INFO, "Cleaning up {0}", d.getClass());
-                d.displayable().dispose();
-            }
-        }
+        mainWindow.getMainPanel().getSchedulePanel().getScheduleList().disposeAllItems();
 
         LOGGER.log(Level.INFO, "Try to close OOfice if opened");
         OOUtils.closeOOApp();

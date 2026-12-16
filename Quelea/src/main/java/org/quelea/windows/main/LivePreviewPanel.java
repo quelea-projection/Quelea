@@ -258,6 +258,7 @@ public abstract class LivePreviewPanel extends BorderPane {
      * Clear all the contained panels to a null displayable.
      */
     public void removeDisplayable() {
+        Displayable previous = displayable;
         displayable = null;
         scheduleItem = null;
         if (PRESENTATION_LABEL.equals(currentLabel)) {
@@ -285,6 +286,10 @@ public abstract class LivePreviewPanel extends BorderPane {
         if (currentLabel == null || !currentLabel.equals(LYRICS_LABEL)) {
             cardPanel.show(LYRICS_LABEL);
             currentLabel = LYRICS_LABEL;
+        }
+        if (previous != null) {
+            var schedule = QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel().getScheduleList();
+            schedule.disposeRemovedItemIfUnused(previous);
         }
     }
 
@@ -401,10 +406,11 @@ public abstract class LivePreviewPanel extends BorderPane {
             lyricsPanel.removeCurrentDisplayable();
         }
 
-        QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel().getScheduleList().getListView().refresh();
+        var schedule = QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel().getScheduleList();
+        schedule.getListView().refresh();
 
+        Displayable previous = this.displayable;
         this.displayable = displayable;
-        presentationPanel.stopCurrent();
         pdfPanel.stopCurrent();
         imageGroupPanel.stopCurrent();
         videoPanel.stopCurrent();
@@ -431,6 +437,9 @@ public abstract class LivePreviewPanel extends BorderPane {
         }
         if (WEB_LABEL.equals(currentLabel)) {
             webPanel.showDisplayable((WebDisplayable) null);
+        }
+        if (previous != displayable) {
+            schedule.disposeRemovedItemIfUnused(previous);
         }
         if (displayable instanceof TextDisplayable) {
             lyricsPanel.showDisplayable((TextDisplayable) displayable, index);
