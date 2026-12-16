@@ -353,14 +353,7 @@ final class FxQueleaControl implements QueleaControl {
             boolean wasLive = itemId.equals(reader.liveItemId());
             boolean wasPreview = mainPanel.getPreviewPanel().getScheduleItem() != null
                     && original.occurrenceId().equals(mainPanel.getPreviewPanel().getScheduleItem().occurrenceId());
-            SongDisplayable copy = new SongDisplayable(song);
-            // The copy lives in this schedule only and is never saved to
-            // the song database, so the song keeps its key elsewhere.
-            copy.setNoDBUpdate();
-            String newKey = SongTransposer.transposeKey(song.getKey(), semitones);
-            copy.setKey(newKey);
-            copy.setLyrics(SongTransposer.transposeLyrics(song.getLyrics(true, true, false), newKey, semitones));
-            schedule.replaceItem(original, copy);
+            schedule.replaceItem(original, SongTransposer.transposedCopy(song, semitones));
             IndexedDisplayable replacement = schedule.getItems().get(index);
 
             LivePanel live = mainPanel.getLivePanel();

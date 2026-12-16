@@ -4,11 +4,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.quelea.data.displayable.SongDisplayable;
+import org.quelea.services.utils.QueleaProperties;
+import org.quelea.testutil.FxTestSupport;
 
 class SongTransposerTest {
 
     private static final String LYRICS = "Verse 1\nG       C        G\nAmazing grace, how sweet the sound\n\nChorus\nD   G\nGlory";
+
+    @BeforeAll
+    static void initializeProperties() throws Exception {
+        if (QueleaProperties.get() == null) {
+            FxTestSupport.useScratchHome();
+        }
+    }
+
+    private static SongDisplayable song(String key, String lyrics) {
+        return new SongDisplayable.Builder("Song", "Author").key(key).lyrics(lyrics).get();
+    }
 
     @Test
     void keyMoves() {
@@ -20,8 +35,8 @@ class SongTransposerTest {
 
     @Test
     void chordLinesMoveAndTextStays() {
-        String transposed = SongTransposer.transposeLyrics(LYRICS, "A", 2);
-        String[] lines = transposed.split("\n", -1);
+        SongDisplayable transposed = SongTransposer.transposedCopy(song("G", LYRICS), 2);
+        String[] lines = transposed.getLyrics(true, true, false).split("\n", -1);
         assertEquals("Verse 1", lines[0]);
         assertTrue(lines[1].strip().startsWith("A"), lines[1]);
         assertTrue(lines[1].contains("D"), lines[1]);
@@ -33,21 +48,22 @@ class SongTransposerTest {
 
     @Test
     void worksWithoutAKey() {
-        String transposed = SongTransposer.transposeLyrics(LYRICS, null, -2);
-        assertTrue(transposed.split("\n")[1].strip().startsWith("F"), transposed);
+        SongDisplayable transposed = SongTransposer.transposedCopy(song("", LYRICS), -2);
+        assertEquals("", transposed.getKey());
+        assertTrue(transposed.getSections()[0].getText(true, true)[0].startsWith("F"));
     }
 
     @Test
     void roundTripGivesTheSameChords() {
-        String up = SongTransposer.transposeLyrics(LYRICS, "A", 2);
-        String back = SongTransposer.transposeLyrics(up, "G", -2);
-        assertEquals(LYRICS.split("\n")[1].strip().replaceAll("\\s+", " "),
-                back.split("\n")[1].strip().replaceAll("\\s+", " "));
+        SongDisplayable up = SongTransposer.transposedCopy(song("G", LYRICS), 2);
+        SongDisplayable back = SongTransposer.transposedCopy(up, -2);
+        assertEquals(LYRICS, back.getLyrics(true, true, false));
     }
 
     @Test
     void lyricsWithoutChordsAreUnchanged() {
         String plain = "Verse 1\nAmazing grace\nhow sweet the sound";
-        assertEquals(plain, SongTransposer.transposeLyrics(plain, null, 3));
+        SongDisplayable transposed = SongTransposer.transposedCopy(song("", plain), 3);
+        assertEquals(plain, transposed.getLyrics(true, true, false));
     }
 }

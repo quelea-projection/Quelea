@@ -19,6 +19,8 @@ package org.quelea.server.v2;
 
 import org.quelea.data.chord.ChordLineTransposer;
 import org.quelea.data.chord.ChordTransposer;
+import org.quelea.data.displayable.SongDisplayable;
+import org.quelea.data.displayable.TextSection;
 import org.quelea.services.utils.LineTypeChecker;
 
 /**
@@ -31,6 +33,33 @@ final class SongTransposer {
     private SongTransposer() {
     }
 
+    /** Return a transposed, schedule-only copy with the original section formatting. */
+    static SongDisplayable transposedCopy(SongDisplayable song, int semitones) {
+        SongDisplayable copy = new SongDisplayable(song);
+        copy.setNoDBUpdate();
+        copy.setCurrentTranslationLyrics(song.getCurrentTranslationName());
+        String newKey = transposeKey(song.getKey(), semitones);
+        copy.setKey(newKey);
+        String chordKey = newKey == null || newKey.isBlank()
+                ? keyFromFirstChord(song.getLyrics(true, true, false), semitones) : newKey;
+
+        TextSection[] sections = song.getSectionsWithoutSequence();
+        for (int i = 0; i < sections.length; i++) {
+            TextSection section = sections[i];
+            String[] lines = section.getText(true, true);
+            for (int j = 0; j < lines.length; j++) {
+                if (new LineTypeChecker(lines[j]).getLineType() == LineTypeChecker.Type.CHORDS) {
+                    lines[j] = new ChordLineTransposer(lines[j]).transpose(semitones, chordKey);
+                }
+            }
+            copy.replaceSection(new TextSection(section.getTitle(), lines, section.getSmallText(),
+                    section.shouldCapitaliseFirst(), section.getTheme()), i);
+        }
+        // Rebuild the play order after replacing the underlying sections.
+        copy.setSequence(song.getSequence());
+        return copy;
+    }
+
     /**
      * @param key the song's key, may be null or empty.
      * @param semitones how far to move it.
@@ -41,34 +70,6 @@ final class SongTransposer {
             return key;
         }
         return new ChordTransposer(key.strip()).transpose(semitones, null);
-    }
-
-    /**
-     * Transpose the chord lines of a song's lyrics; other lines stay as
-     * they are.
-     *
-     * @param lyrics the lyrics with chords, as the song stores them.
-     * @param newKey the song's key after transposing, or null to take it
-     * from the first chord.
-     * @param semitones how far to move the chords.
-     * @return the transposed lyrics.
-     */
-    static String transposeLyrics(String lyrics, String newKey, int semitones) {
-        String key = newKey == null || newKey.isBlank() ? keyFromFirstChord(lyrics, semitones) : newKey;
-        StringBuilder result = new StringBuilder(lyrics.length());
-        String[] lines = lyrics.split("\n", -1);
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-            if (new LineTypeChecker(line).getLineType() == LineTypeChecker.Type.CHORDS) {
-                result.append(new ChordLineTransposer(line).transpose(semitones, key));
-            } else {
-                result.append(line);
-            }
-            if (i < lines.length - 1) {
-                result.append('\n');
-            }
-        }
-        return result.toString();
     }
 
     /**

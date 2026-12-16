@@ -11,6 +11,7 @@ import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.application.Platform;
 import org.junit.jupiter.api.Test;
+import org.quelea.data.ThemeDTO;
 import org.quelea.data.displayable.Displayable;
 import org.quelea.data.displayable.BiblePassage;
 import org.quelea.data.displayable.IndexedDisplayable;
@@ -50,10 +51,7 @@ class ScheduleOccurrenceIntegrationTest {
         try {
             QueleaProperties.get().setClearLiveOnRemove(false);
             FxQueleaControl control = onFx(() -> {
-                Class<?> fixture = Class.forName("org.quelea.windows.main.ScheduleOccurrencePanelTest");
-                var createPanel = fixture.getDeclaredMethod("createPanel");
-                createPanel.setAccessible(true);
-                main[0] = (MainPanel) createPanel.invoke(null);
+                main[0] = createMainPanel();
                 ScheduleList schedule = main[0].getSchedulePanel().getScheduleList();
                 WebDisplayable web = new WebDisplayable("about:blank");
                 schedule.add(web);
@@ -508,6 +506,67 @@ class ScheduleOccurrenceIntegrationTest {
             QueleaProperties.get().setClearLiveOnRemove(clearOnRemove);
             onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); return null; });
         }
+    }
+
+    @Test
+    void transposingALiveSongPreservesItsTranslationAndSlideFormatting() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        try {
+            onFx(() -> {
+                MainPanel main = createMainPanel();
+                ScheduleList list = main.getSchedulePanel().getScheduleList();
+                SongDisplayable song = new SongDisplayable("Song", "Author");
+                song.setKey("C");
+                var theme = ThemeDTO.getDTO(ThemeDTO.DEFAULT_THEME.getTheme());
+                theme.setThemeName("Verse theme");
+                song.addSection(new TextSection("Verse 1", new String[]{"C", "First line"},
+                        new String[]{"Verse credit"}, false, theme));
+                song.addSection(new TextSection("Chorus", new String[]{"G", "Sing together"}, null, true));
+                song.setSequence("C V1 C");
+                song.addTranslation("French", "Couplet\n\nRefrain");
+                song.setCurrentTranslationLyrics("French");
+                String originalXml = song.getXML();
+                list.add(song);
+                list.add(song);
+                main.getLivePanel().setScheduleItem(list.getItems().getLast(), 1);
+
+                LiveReader reader = new LiveReader(main, null, new ItemIds(), () -> 0);
+                FxQueleaControl control = new FxQueleaControl(main, null, reader, () -> 0, FxCall.fx(), null);
+                String liveId = reader.liveItemId();
+                control.transpose(liveId, 2, null);
+
+                SongDisplayable live = (SongDisplayable) main.getLivePanel().getDisplayable();
+                assertSame(list.getItems().getLast().displayable(), live);
+                assertEquals(liveId, reader.liveItemId());
+                assertEquals(1, reader.sectionIndex());
+                assertEquals("D", live.getKey());
+                assertEquals("Couplet", live.getCurrentTranslationSection(1));
+                TextSection verse = live.getSections()[1];
+                assertArrayEquals(new String[]{"D", "First line"}, verse.getText(true, true));
+                assertArrayEquals(new String[]{"Verse credit"}, verse.getSmallText());
+                assertFalse(verse.shouldCapitaliseFirst());
+                assertSame(theme, verse.getTheme());
+                assertEquals("Refrain", live.getCurrentTranslationSection(2));
+                // The schedule must save exactly the same song apart from its key, chords and database link.
+                String expectedXml = originalXml.replace("<key>C</key>", "<key>D</key>")
+                        .replace("<lyrics>C\n", "<lyrics>D\n").replace("<lyrics>G\n", "<lyrics>A\n")
+                        .replace("<updateInDB>true</updateInDB>", "<updateInDB>false</updateInDB>");
+                assertEquals(expectedXml, live.getXML());
+                assertEquals(originalXml, list.getItems().getFirst().displayable().getXML());
+                return null;
+            });
+        } finally {
+            onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); QueleaApp.get().setProjectionWindow(previousProjection); return null; });
+        }
+    }
+
+    private static MainPanel createMainPanel() throws ReflectiveOperationException {
+        Class<?> fixture = Class.forName("org.quelea.windows.main.ScheduleOccurrencePanelTest");
+        var createPanel = fixture.getDeclaredMethod("createPanel");
+        createPanel.setAccessible(true);
+        return (MainPanel) createPanel.invoke(null);
     }
 
     private static <T> T withoutConstructor(Class<T> type) throws Exception {
