@@ -83,7 +83,7 @@ These routes require control scope and return the resulting `LiveState`.
 | Method and path | Body / action |
 | --- | --- |
 | `POST /live/next`, `POST /live/prev` | Next / previous section. |
-| `POST /live/item/next`, `POST /live/item/prev` | Next / previous schedule item. |
+| `POST /live/item/next`, `POST /live/item/prev` | Move to the adjacent schedule item. Moving past either end returns the current state and preserves the live slide. If no schedule item is live, either command starts with the first item in a nonempty schedule. |
 | `POST /live/section` | `{ "itemId": "it_…", "sectionsVersion": "…", "index": 0 }` selects a section of the named live item. |
 | `POST /schedule/items/{id}/live` | Put an item live. |
 | `PUT /live/screen` | Any of `{ "logo": true, "black": false, "clear": false }`; omitted or null fields are unchanged. |

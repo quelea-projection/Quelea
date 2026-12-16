@@ -215,26 +215,22 @@ final class FxQueleaControl implements QueleaControl {
 
     @Override
     public LiveState nextItem() {
-        return command(() -> {
-            ScheduleList schedule = scheduleList();
-            int size = schedule.getItems().size();
-            if (size == 0) {
-                return;
-            }
-            int current = liveIndex();
-            goLiveAt(schedule, Math.min(current + 1, size - 1));
-        });
+        return goToAdjacentItem(1);
     }
 
     @Override
     public LiveState previousItem() {
+        return goToAdjacentItem(-1);
+    }
+
+    private LiveState goToAdjacentItem(int step) {
         return command(() -> {
             ScheduleList schedule = scheduleList();
-            if (schedule.getItems().isEmpty()) {
-                return;
+            int current = reader.indexOfId(reader.liveItemId());
+            int target = current < 0 ? 0 : current + step;
+            if (target >= 0 && target < schedule.getItems().size()) {
+                goLiveAt(schedule, target);
             }
-            int current = liveIndex();
-            goLiveAt(schedule, Math.max(current - 1, 0));
         });
     }
 
@@ -748,10 +744,6 @@ final class FxQueleaControl implements QueleaControl {
         schedule.getSelectionModel().clearSelection();
         schedule.getSelectionModel().select(index);
         mainPanel.getPreviewPanel().goLive();
-    }
-
-    private int liveIndex() {
-        return reader.indexOfId(reader.liveItemId());
     }
 
     private int requireIndex(String itemId) {

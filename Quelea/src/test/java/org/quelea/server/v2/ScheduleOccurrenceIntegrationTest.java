@@ -40,6 +40,41 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
     @Test
+    void navigatingPastEitherEndOfTheScheduleKeepsTheLiveVerse() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        try {
+            onFx(() -> {
+                MainPanel main = createMainPanel();
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                LiveReader reader = new LiveReader(main, toolbar, new ItemIds(), () -> 0);
+                FxQueleaControl control = new FxQueleaControl(main, toolbar, reader, () -> 0, FxCall.fx(), null);
+
+                ScheduleList schedule = main.getSchedulePanel().getScheduleList();
+                schedule.add(new SongDisplayable.Builder("Song", "Author")
+                        .lyrics("Verse 1\nFirst\n\nVerse 2\nSecond").get());
+                var onlyItem = schedule.getItems().getFirst();
+                main.getPreviewPanel().setScheduleItem(onlyItem, 0);
+                main.getLivePanel().setScheduleItem(onlyItem, 1);
+                LiveState secondVerse = control.getState();
+                assertEquals(1, secondVerse.sectionIndex());
+                assertAll(
+                        () -> assertEquals(secondVerse, control.nextItem()),
+                        () -> assertEquals(secondVerse, control.previousItem()));
+                return null;
+            });
+        } finally {
+            onFx(() -> {
+                QueleaApp.get().setMainWindow(previousWindow);
+                QueleaApp.get().setProjectionWindow(previousProjection);
+                return null;
+            });
+        }
+    }
+
+    @Test
     void remoteNavigationWorksAfterRemovingTheLastLiveScheduleItem() throws Exception {
         assumeAvailable();
         MainWindow previousWindow = QueleaApp.get().getMainWindow();
