@@ -77,13 +77,18 @@ These routes require control scope and return the resulting `LiveState`.
 | --- | --- |
 | `POST /live/next`, `POST /live/prev` | Next / previous section. |
 | `POST /live/item/next`, `POST /live/item/prev` | Next / previous schedule item. |
-| `POST /live/section` | `{ "index": 0 }` selects a section of the **current** live item. |
+| `POST /live/section` | `{ "itemId": "it_…", "index": 0 }` selects a section of the named live item. |
 | `POST /schedule/items/{id}/live` | Put an item live. |
 | `PUT /live/screen` | Any of `{ "logo": true, "black": false, "clear": false }`; omitted or null fields are unchanged. |
 | `PUT /recording` | `{ "recording": true }`. |
 | `POST /live/media/play`, `POST /live/media/pause`, `POST /live/media/stop` | Control the live video, audio or timer. |
 | `PUT /live/media` | `{ "position": 0.5, "loop": true }`; either field may be omitted. Timers cannot seek or loop. |
 | `PUT /live/theme` | `{ "name": "Theme name" }`. |
+
+For a section selection, use the `itemId` from the sections response. If the
+live item has changed, the command is refused with 409 `live_item_changed`;
+refresh the live state and sections before allowing another selection. The
+item ID is required and is checked when the command executes.
 
 For example:
 
@@ -189,7 +194,7 @@ after item or section changes to obtain current lyrics and references.
 Errors have `{ "error": { "code": "…", "message": "…" } }`. Common
 statuses include 400 invalid input, 401 invalid token or wrong pairing code,
 403 insufficient scope or pairing closed, 404 missing resource, 405 wrong
-method, 409 schedule or idempotency conflict, 413 body too large, 429 pairing
+method, 409 live item, schedule or idempotency conflict, 413 body too large, 429 pairing
 limited, 503 unavailable / unknown outcome, and 507 insufficient disk space.
 
 A write timeout or lost connection does **not** prove a command failed. It

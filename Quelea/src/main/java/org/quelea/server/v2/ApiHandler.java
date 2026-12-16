@@ -83,8 +83,15 @@ final class ApiHandler extends Handler.Abstract {
         route("POST", "/live/prev", Scope.CONTROL, call -> control.previous());
         route("POST", "/live/item/next", Scope.CONTROL, call -> control.nextItem());
         route("POST", "/live/item/prev", Scope.CONTROL, call -> control.previousItem());
-        route("POST", "/live/section", Scope.CONTROL,
-                call -> control.gotoSection(Json.requireInt(call.body(), "index")));
+        route("POST", "/live/section", Scope.CONTROL, call -> {
+            JsonObject body = call.body();
+            if (!body.has("itemId") || !body.get("itemId").isJsonPrimitive()
+                    || !body.get("itemId").getAsJsonPrimitive().isString()
+                    || body.get("itemId").getAsString().isBlank()) {
+                throw ApiException.badRequest("\"itemId\" must be a non-empty string");
+            }
+            return control.gotoSection(body.get("itemId").getAsString(), Json.requireInt(body, "index"));
+        });
         route("PUT", "/live/screen", Scope.CONTROL, call -> {
             JsonObject body = call.body();
             return control.setScreen(Json.optionalBoolean(body, "logo"), Json.optionalBoolean(body, "black"),

@@ -136,7 +136,7 @@ class RemoteApiServerTest {
         assertEquals(200, send("POST", "/api/v2/live/prev", CONTROL_TOKEN, null).statusCode());
         assertEquals(200, send("POST", "/api/v2/live/item/next", CONTROL_TOKEN, null).statusCode());
         assertEquals(200, send("POST", "/api/v2/live/item/prev", CONTROL_TOKEN, null).statusCode());
-        HttpResponse<String> section = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"index\":2}");
+        HttpResponse<String> section = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":2}");
         assertEquals(200, section.statusCode());
         assertEquals(2, json(section).get("sectionIndex").getAsInt());
         HttpResponse<String> screen = send("PUT", "/api/v2/live/screen", CONTROL_TOKEN, "{\"black\":true}");
@@ -147,6 +147,20 @@ class RemoteApiServerTest {
 
         assertEquals(List.of("next", "previous", "nextItem", "previousItem", "gotoSection 2",
                 "setScreen null true null", "setRecording true", "goLive it_2"), control.calls);
+    }
+
+    @Test
+    void sectionSelectionRequiresTheCurrentLiveItem() throws Exception {
+        assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"index\":1}").statusCode());
+        assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":null,\"index\":1}").statusCode());
+        assertEquals(400, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":4,\"index\":1}").statusCode());
+        HttpResponse<String> stale = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_old\",\"index\":1}");
+        assertEquals(409, stale.statusCode());
+        assertEquals("live_item_changed", errorCode(stale));
+        assertTrue(control.calls.isEmpty());
+        assertEquals(0, control.getState().sectionIndex());
+        assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":1}").statusCode());
+        assertEquals(1, control.getState().sectionIndex());
     }
 
     @Test
@@ -231,8 +245,8 @@ class RemoteApiServerTest {
     void badInputGives400() throws Exception {
         assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, null)));
         assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, "not json")));
-        assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"index\":\"x\"}")));
-        HttpResponse<String> outOfRange = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"index\":7}");
+        assertEquals("bad_request", errorCode(send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":\"x\"}")));
+        HttpResponse<String> outOfRange = send("POST", "/api/v2/live/section", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"index\":7}");
         assertEquals(400, outOfRange.statusCode());
         assertTrue(json(outOfRange).getAsJsonObject("error").get("message").getAsString().contains("out of range"));
         assertEquals(400, send("PUT", "/api/v2/live/screen", CONTROL_TOKEN, "{\"black\":\"yes\"}").statusCode());
@@ -241,7 +255,8 @@ class RemoteApiServerTest {
     @Test
     void requestBodiesAreBoundedByBytesEvenWhenChunked() throws Exception {
         int limit = ApiHandler.MAX_REQUEST_BYTES;
-        String atLimit = "{\"index\":0}" + " ".repeat(limit - "{\"index\":0}".length());
+        String sectionBody = "{\"itemId\":\"it_1\",\"index\":0}";
+        String atLimit = sectionBody + " ".repeat(limit - sectionBody.length());
         assertEquals(200, send("POST", "/api/v2/live/section", CONTROL_TOKEN, atLimit).statusCode());
         control.calls.clear();
 
@@ -308,7 +323,7 @@ class RemoteApiServerTest {
 
     @Test
     void publicLiveNeedsNoTokenWhenEnabled() throws Exception {
-        control.gotoSection(1);
+        control.gotoSection("it_1", 1);
         JsonObject live = json(send("GET", "/api/v2/public/live", null, null));
         assertEquals("Amazing Grace", live.get("title").getAsString());
         assertEquals("'Twas grace", live.getAsJsonArray("lines").get(0).getAsString());

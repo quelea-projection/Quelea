@@ -37,6 +37,53 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
     @Test
+    void sectionPreconditionIsCheckedWhenTheFxCommandExecutes() throws Exception {
+        assumeAvailable();
+        var switchBeforeCommand = new java.util.concurrent.atomic.AtomicBoolean();
+        var firstId = new java.util.concurrent.atomic.AtomicReference<String>();
+        var secondId = new java.util.concurrent.atomic.AtomicReference<String>();
+        var selected = new java.util.concurrent.atomic.AtomicInteger();
+        FxQueleaControl control = onFx(() -> {
+            TestMainPanel main = withoutConstructor(TestMainPanel.class);
+            TestLivePanel live = withoutConstructor(TestLivePanel.class);
+            TestLyricsPanel lyrics = withoutConstructor(TestLyricsPanel.class);
+            lyrics.list = new SelectLyricsList();
+            live.lyrics = lyrics;
+            main.live = live;
+            TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+            toolbar.recording = new SimpleBooleanProperty(false);
+            SongDisplayable song = new SongDisplayable.Builder("Song", "Author")
+                    .lyrics("Verse 1\nFirst\n\nVerse 2\nSecond").get();
+            IndexedDisplayable first = new IndexedDisplayable(song, 0);
+            IndexedDisplayable second = new IndexedDisplayable(song, 1);
+            lyrics.list.getItems().setAll(song.getSections());
+            lyrics.list.getSelectionModel().select(0);
+            live.setScheduleItem(first, 0);
+            LiveReader reader = new LiveReader(main, toolbar, new ItemIds(), () -> 0);
+            firstId.set(reader.liveItemId());
+            FxCall fx = new FxCall(task -> Platform.runLater(() -> {
+                if (switchBeforeCommand.getAndSet(false)) {
+                    live.setScheduleItem(second, 0);
+                    lyrics.list.getSelectionModel().select(0);
+                    secondId.set(reader.liveItemId());
+                }
+                task.run();
+                selected.set(lyrics.list.getSelectionModel().getSelectedIndex());
+            }), Platform::isFxApplicationThread);
+            return new FxQueleaControl(main, toolbar, reader, () -> 0, fx, null);
+        });
+        assertEquals(1, control.gotoSection(firstId.get(), 1).sectionIndex());
+        switchBeforeCommand.set(true);
+        ApiException error = assertThrows(ApiException.class, () -> control.gotoSection(firstId.get(), 1));
+        assertEquals(409, error.getStatus());
+        assertEquals("live_item_changed", error.getCode());
+        onFx(() -> null);
+        assertEquals(0, selected.get());
+        assertNotEquals(firstId.get(), secondId.get(), "duplicate occurrences have distinct IDs");
+        assertEquals(1, control.gotoSection(secondId.get(), 1).sectionIndex());
+    }
+
+    @Test
     void publicSnapshotUsesTheVersesOnEachParallelBibleSlide() throws Exception {
         assumeAvailable();
         QueleaProperties props = QueleaProperties.get();
@@ -375,6 +422,7 @@ class ScheduleOccurrenceIntegrationTest {
         private TestLyricsPanel() { super(null); }
         @Override public SelectLyricsList getLyricsList() { return list; }
         @Override public int getCurrentIndex() { return list.getSelectionModel().getSelectedIndex(); }
+        @Override public void select(int index) { list.getSelectionModel().select(index); }
     }
     private static final class TestPreviewPanel extends PreviewPanel {
         private ScheduleList list;
