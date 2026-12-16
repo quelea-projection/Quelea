@@ -383,14 +383,13 @@ async function run(action) {
       loadSchedule();
     } else if (e.code === 'live_item_changed') {
       toast(t('error.liveChanged'));
-      const version = liveVersion;
-      api.get('/state').then(state => { if (version === liveVersion) applyState(state); }).catch(() => {});
+      refreshState().catch(() => {});
     } else if (e.code === 'unavailable') {
       toast(t('error.unavailable'));
     } else if (e.code === 'outcome_unknown' || e.code === 'command_in_progress') {
       toast(t(e.code === 'outcome_unknown' ? 'error.uncertain' : 'error.pending'));
       // The action may finish later; WebSocket updates will also refresh it.
-      api.get('/state').then(applyState).catch(() => {});
+      refreshState().catch(() => {});
       api.get('/schedule').then(value => { schedule = value; renderSchedule(); }).catch(() => {});
     } else if (e.code === 'revocation_not_saved') {
       toast(t('error.revokeFailed'));
@@ -407,6 +406,9 @@ let live = null;          // the latest LiveState
 let sections = null;      // the latest LiveSections
 let sectionsRequest = 0;
 let liveVersion = 0;
+let liveEventVersion = 0;
+let stateRequest = 0;
+let appliedStateRequest = 0;
 let schedule = null;      // the latest ScheduleSnapshot
 let socket = null;
 let lastSeq = 0;
@@ -414,6 +416,30 @@ let retryDelay = 500;
 let pingTimer = null;
 let pongTimer = null;
 let reconnectTimer = null;
+
+// Responses have no server sequence number. Do not let one overwrite a live
+// event received since it started, or a response to a later state request.
+async function updateState(action, refreshOnDiscard = false) {
+  const version = liveEventVersion;
+  const request = ++stateRequest;
+  const state = await action();
+  if (version === liveEventVersion && request > appliedStateRequest) {
+    appliedStateRequest = request;
+    applyState(state);
+  } else if (refreshOnDiscard && live) {
+    // A command may have taken effect after a newer read was captured.
+    refreshState().catch(() => {});
+  }
+  return state;
+}
+
+function refreshState() {
+  return updateState(() => api.get('/state'));
+}
+
+function commandState(action) {
+  return updateState(action, true);
+}
 
 // ---- Live tab ----------------------------------------------------------
 
@@ -451,7 +477,7 @@ function renderMedia() {
   if (media.playing && !timer) {
     mediaPoll = setInterval(() => {
       if (document.hidden || $('tab-live').hidden) return;
-      api.get('/state').then(applyState).catch(() => { /* the WebSocket reports connection problems */ });
+      refreshState().catch(() => { /* the WebSocket reports connection problems */ });
     }, 1000);
   }
 }
@@ -465,11 +491,7 @@ function renderSections() {
     const hasText = section.lines.length > 0;
     const item = el('li', {
       class: (hasText ? '' : 'slide ') + (index === sections.sectionIndex ? 'current' : ''),
-      onclick: () => run(async () => {
-        const version = liveVersion;
-        const state = await api.post('/live/section', { itemId, index });
-        if (version === liveVersion) applyState(state);
-      })
+      onclick: () => run(() => commandState(() => api.post('/live/section', { itemId, index })))
     },
     section.title ? el('span', { class: 'stitle ' + sectionKind(section.title) }, section.title) : null,
     hasText ? section.lines.join('\n') : t('live.slide') + ' ' + (index + 1));
@@ -524,21 +546,20 @@ function applyState(state) {
 }
 
 function setupLiveTab() {
-  $('next').onclick = () => run(() => api.post('/live/next').then(applyState));
-  $('prev').onclick = () => run(() => api.post('/live/prev').then(applyState));
-  $('next-item').onclick = () => run(() => api.post('/live/item/next').then(applyState));
-  $('prev-item').onclick = () => run(() => api.post('/live/item/prev').then(applyState));
+  $('next').onclick = () => run(() => commandState(() => api.post('/live/next')));
+  $('prev').onclick = () => run(() => commandState(() => api.post('/live/prev')));
+  $('next-item').onclick = () => run(() => commandState(() => api.post('/live/item/next')));
+  $('prev-item').onclick = () => run(() => commandState(() => api.post('/live/item/prev')));
   ['logo', 'black', 'clear'].forEach(name => {
-    $('toggle-' + name).onclick = () => run(() => api.put('/live/screen', { [name]: !(live && live[name]) }).then(applyState));
+    $('toggle-' + name).onclick = () => run(() => commandState(() => api.put('/live/screen', { [name]: !(live && live[name]) })));
   });
-  $('media-play').onclick = () => run(() => api.post(live.media.playing ? '/live/media/pause' : '/live/media/play')
-    .then(applyState));
-  $('media-stop').onclick = () => run(() => api.post('/live/media/stop').then(applyState));
-  $('media-loop').onclick = () => run(() => api.put('/live/media', { loop: !live.media.loop }).then(applyState));
+  $('media-play').onclick = () => run(() => commandState(() => api.post(live.media.playing ? '/live/media/pause' : '/live/media/play')));
+  $('media-stop').onclick = () => run(() => commandState(() => api.post('/live/media/stop')));
+  $('media-loop').onclick = () => run(() => commandState(() => api.put('/live/media', { loop: !live.media.loop })));
   const position = $('media-position');
   position.oninput = () => { seeking = true; };
-  position.onchange = () => run(() => api.put('/live/media', { position: Number(position.value) })
-    .then(applyState)).finally(() => { seeking = false; });
+  position.onchange = () => run(() => commandState(() => api.put('/live/media', { position: Number(position.value) })))
+    .finally(() => { seeking = false; });
 }
 
 // ---- Schedule tab ------------------------------------------------------
@@ -564,7 +585,7 @@ function renderSchedule() {
       }));
     list.append(el('li', { class: item.live ? 'live' : item.preview ? 'preview' : '' },
       el('span', { class: 'live-dot', 'aria-hidden': 'true' }),
-      el('span', { class: 'item-title', onclick: () => { closeDrawer(); run(() => api.post('/schedule/items/' + item.id + '/live').then(applyState)); } },
+      el('span', { class: 'item-title', onclick: () => { closeDrawer(); run(() => commandState(() => api.post('/schedule/items/' + item.id + '/live'))); } },
         item.title, el('span', { class: 'item-type' }, t('type.' + item.type))),
       el('button', { title: t('schedule.up'), 'aria-label': t('schedule.up'), disabled: index === 0,
         onclick: () => change('POST', '/schedule/items/' + item.id + '/move', { to: index - 1 }) }, '↑'),
@@ -832,8 +853,8 @@ async function loadThemes() {
   list.replaceChildren();
   (themes || []).forEach(theme => {
     const image = el('img', { alt: '' });
-    list.append(el('li', { onclick: () => run(() => api.put('/live/theme', { name: theme.name })
-      .then(state => { applyState(state); toast(t('theme.set')); })) }, image, el('span', {}, theme.name)));
+    list.append(el('li', { onclick: () => run(() => commandState(() => api.put('/live/theme', { name: theme.name }))
+      .then(() => toast(t('theme.set')))) }, image, el('span', {}, theme.name)));
     // Images need the token, so they are fetched rather than linked.
     api.blob('/themes/thumb.png?name=' + encodeURIComponent(theme.name))
       .then(blob => { const url = URL.createObjectURL(blob); thumbUrls.push(url); image.src = url; })
@@ -946,6 +967,7 @@ function handleMessage(message) {
     retryDelay = 500;
     setConnection('online');
     lastSeq = message.seq;
+    liveEventVersion++;
     live = null;
     applyState(message.data);
     loadSchedule();
@@ -960,6 +982,7 @@ function handleMessage(message) {
   const data = message.data || {};
   switch (message.type) {
     case 'live.item':
+      liveEventVersion++;
       if (live) {
         liveVersion++;
         live.itemId = data.itemId;
@@ -976,6 +999,7 @@ function handleMessage(message) {
       break;
     case 'live.section':
       if (!live || live.itemId !== data.itemId) break;
+      liveEventVersion++;
       liveVersion++;
       live.sectionIndex = data.index;
       if (sections && sections.itemId === data.itemId) markSection(data.index);
@@ -983,16 +1007,26 @@ function handleMessage(message) {
       break;
     case 'live.media':
       if (live && live.itemId === data.itemId) {
+        liveEventVersion++;
         live.media = data.media;
         renderLive();
         // Events carry no position, and a stopped or finished video has
         // jumped back to the start: read it.
-        if (data.media && data.media.kind !== 'timer') api.get('/state').then(applyState).catch(() => {});
+        if (data.media && data.media.kind !== 'timer') refreshState().catch(() => {});
       }
       break;
     case 'live.screen':
-      if (live) Object.assign(live, data);
+      if (live) {
+        liveEventVersion++;
+        Object.assign(live, data);
+      }
       renderLive();
+      break;
+    case 'recording':
+      if (live) {
+        liveEventVersion++;
+        live.recording = data.recording;
+      }
       break;
     case 'notices.changed':
       notices = data.notices || [];
@@ -1037,6 +1071,7 @@ function signedOut(message) {
   live = sections = schedule = null;
   sectionsRequest++;
   liveVersion++;
+  liveEventVersion++;
   loadedTabs.clear();
   showPairing(message);
 }

@@ -16,12 +16,17 @@ function client() {
     const requests = [];
     const commands = [];
     const list = { children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
-    document.getElementById = () => list;
+    const elements = new Map([['sections', list]]);
+    document.getElementById = id => {
+      if (!elements.has(id)) elements.set(id, {});
+      return elements.get(id);
+    };
     el = (tag, attributes, ...children) => ({ attributes, children, classList: { toggle() {} } });
     renderLive = () => {};
     scrollToCurrent = () => {};
-    api.get = path => new Promise(resolve => requests.push({ path, resolve }));
+    api.get = path => new Promise((resolve, reject) => requests.push({ path, resolve, reject }));
     api.post = (path, body) => new Promise(resolve => commands.push({ path, body, resolve }));
+    api.put = (path, body) => new Promise(resolve => commands.push({ path, body, resolve }));
   `, context);
   return {
     exec: code => vm.runInContext(code, context),
@@ -84,4 +89,93 @@ test('a section event received during a request stays selected', async () => {
           ] });`);
   await c.flush();
   assert.equal(c.exec('sections.sectionIndex'), 0);
+});
+
+test('a delayed state read cannot undo a newer live item event', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', title: 'A', sectionIndex: 0 });
+          refreshState();
+          handleMessage({ type: 'live.item', seq: 1, data: { itemId: 'b', title: 'B' } });
+          requests[2].resolve({ itemId: 'b', sectionIndex: 0, sections: [{ title: 'B', lines: ['B'] }] });`);
+  await c.flush();
+  c.exec(`requests[1].resolve({ itemId: 'a', title: 'A', sectionIndex: 0 })`);
+  await c.flush();
+  assert.equal(c.exec('live.itemId'), 'b');
+  assert.equal(c.exec('live.title'), 'B');
+  assert.equal(c.exec('list.children[0].children[1]'), 'B');
+});
+
+test('later state responses win even when requests overlap', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0 }); refreshState(); refreshState();
+          requests[2].resolve({ itemId: 'b', sectionIndex: 0 });`);
+  await c.flush();
+  c.exec(`requests[1].resolve({ itemId: 'a', sectionIndex: 0 })`);
+  await c.flush();
+  assert.equal(c.exec('live.itemId'), 'b');
+  c.exec(`refreshState(); refreshState(); requests[4].resolve({ itemId: 'c', sectionIndex: 0 });`);
+  await c.flush();
+  c.exec(`requests[5].resolve({ itemId: 'd', sectionIndex: 0 })`);
+  await c.flush();
+  assert.equal(c.exec('live.itemId'), 'd', 'later responses may still advance state');
+});
+
+test('control replies cannot undo screen, section or media events', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0, black: false, media: null });
+          setupLiveTab();
+          $('next').onclick();
+          handleMessage({ type: 'live.section', seq: 1, data: { itemId: 'a', index: 1 } });
+          commands[0].resolve({ itemId: 'a', sectionIndex: 0, black: false, media: null });`);
+  await c.flush();
+  assert.equal(c.exec('live.sectionIndex'), 1);
+  c.exec(`$('toggle-black').onclick();
+          handleMessage({ type: 'live.screen', seq: 2, data: { black: true } });
+          commands[1].resolve({ itemId: 'a', sectionIndex: 1, black: false, media: null });`);
+  await c.flush();
+  assert.equal(c.exec('live.black'), true);
+  c.exec(`$('next').onclick();
+          handleMessage({ type: 'live.media', seq: 3, data: { itemId: 'a', media: { kind: 'timer', playing: true } } });
+          commands[2].resolve({ itemId: 'a', sectionIndex: 1, black: true, media: null });`);
+  await c.flush();
+  assert.equal(c.exec('live.media.playing'), true);
+});
+
+test('a failed newer request does not suppress an older successful response', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
+          refreshState(); refreshState().catch(() => {});
+          requests[2].reject(new Error('offline'));`);
+  await c.flush();
+  c.exec(`requests[1].resolve({ itemId: 'b', sectionIndex: 0 })`);
+  await c.flush();
+  assert.equal(c.exec('live.itemId'), 'b');
+});
+
+test('a command completing after a newer read requests a fresh state', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0 }); setupLiveTab();
+          $('next-item').onclick(); refreshState();
+          requests[1].resolve({ itemId: 'a', sectionIndex: 0 });`);
+  await c.flush();
+  c.exec(`commands[0].resolve({ itemId: 'b', sectionIndex: 0 })`);
+  await c.flush();
+  assert.equal(c.exec('live.itemId'), 'a', 'the older request must not overwrite the newer read');
+  assert.equal(c.exec('requests[2].path'), '/state');
+  c.exec(`requests[2].resolve({ itemId: 'b', sectionIndex: 0 })`);
+  await c.flush();
+  assert.equal(c.exec('live.itemId'), 'b', 'the fresh read reflects the completed command');
+});
+
+test('a reconnect snapshot and sign-out invalidate outstanding responses', async () => {
+  const c = client();
+  c.exec(`setConnection = () => {}; loadSchedule = () => {}; loadNotices = () => {}; showPairing = () => {};
+          applyState({ itemId: 'a', sectionIndex: 0 }); refreshState();
+          handleMessage({ type: 'snapshot', seq: 5, data: { itemId: 'b', sectionIndex: 0 } });
+          requests[1].resolve({ itemId: 'a', sectionIndex: 0 });`);
+  await c.flush();
+  assert.equal(c.exec('live.itemId'), 'b');
+  c.exec(`refreshState(); signedOut(''); requests[3].resolve({ itemId: 'b', sectionIndex: 0 });`);
+  await c.flush();
+  assert.equal(c.exec('live'), null);
 });
