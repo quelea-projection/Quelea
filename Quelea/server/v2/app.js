@@ -398,7 +398,7 @@ async function run(action) {
       toast(t(e.code === 'outcome_unknown' ? 'error.uncertain' : 'error.pending'));
       // The action may finish later; WebSocket updates will also refresh it.
       refreshState().catch(() => {});
-      api.get('/schedule').then(value => { schedule = value; renderSchedule(); }).catch(() => {});
+      refreshSchedule().catch(() => {});
     } else if (e.code === 'revocation_not_saved') {
       toast(t('error.revokeFailed'));
     } else if (e.status !== 401) {
@@ -418,7 +418,7 @@ let liveVersion = 0;
 let liveEventVersion = 0;
 let stateRequest = 0;
 let appliedStateRequest = 0;
-let schedule = null;      // the latest ScheduleSnapshot
+let scheduleSession = newScheduleSession();
 let socket = null;
 let lastSeq = 0;
 let retryDelay = 500;
@@ -586,25 +586,50 @@ function setupLiveTab() {
 
 // ---- Schedule tab ------------------------------------------------------
 
-async function loadSchedule() {
-  const loaded = await run(() => api.get('/schedule'));
-  if (loaded) {
-    schedule = loaded;
+function newScheduleSession(minRevision = 0) {
+  return { snapshot: null, minRevision, requested: 0, appliedRequest: 0 };
+}
+
+function resetSchedule(revision) {
+  scheduleSession = newScheduleSession(revision);
+  renderSchedule();
+}
+
+async function updateSchedule(response) {
+  const session = scheduleSession;
+  const requestId = ++session.requested;
+  const result = await response;
+  if (session !== scheduleSession) return null;
+  // Edits return the snapshot inside a ScheduleChange. Live and preview markers
+  // can change at the same revision, so break ties by request order.
+  const snapshot = result.schedule ?? result;
+  if (snapshot.revision >= session.minRevision
+      && (snapshot.revision !== session.snapshot?.revision || requestId > session.appliedRequest)) {
+    session.snapshot = snapshot;
+    session.minRevision = snapshot.revision;
+    session.appliedRequest = requestId;
     renderSchedule();
   }
+  return result;
+}
+
+function refreshSchedule() {
+  return updateSchedule(api.get('/schedule'));
+}
+
+function loadSchedule() {
+  return run(refreshSchedule);
 }
 
 function renderSchedule() {
   const list = $('schedule');
   list.replaceChildren();
+  const schedule = scheduleSession.snapshot;
   const items = schedule ? schedule.items : [];
   $('schedule-empty').hidden = items.length > 0;
   items.forEach((item, index) => {
     const change = (method, path, body) => run(() =>
-      request(method, path + '?ifRevision=' + schedule.revision, body).then(result => {
-        schedule = result.schedule;
-        renderSchedule();
-      }));
+      updateSchedule(request(method, path + '?ifRevision=' + schedule.revision, body)));
     list.append(el('li', { class: item.live ? 'live' : item.preview ? 'preview' : '' },
       el('span', { class: 'live-dot', 'aria-hidden': 'true' }),
       el('span', { class: 'item-title', onclick: () => { closeDrawer(); run(() => commandState(() => api.post('/schedule/items/' + item.id + '/live'))); } },
@@ -623,10 +648,8 @@ function renderSchedule() {
 let biblePassage = null;
 
 async function addToSchedule(body) {
-  const result = await run(() => api.post('/schedule/items', body));
+  const result = await run(() => updateSchedule(api.post('/schedule/items', body)));
   if (result) {
-    schedule = result.schedule;
-    renderSchedule();
     toast(t('add.added'));
   }
 }
@@ -991,6 +1014,7 @@ function handleMessage(message) {
     lastSeq = message.seq;
     liveEventVersion++;
     live = null;
+    resetSchedule(message.data.scheduleRevision);
     applyState(message.data);
     loadSchedule();
     loadNotices();
@@ -1019,7 +1043,7 @@ function handleMessage(message) {
       expectedSectionsVersion = null;
       clearSections();
       loadSections();
-      if (schedule) loadSchedule();
+      loadSchedule();
       break;
     case 'live.section':
       if (!live || live.itemId !== data.itemId) break;
@@ -1065,7 +1089,10 @@ function handleMessage(message) {
       renderNotices();
       break;
     case 'schedule.changed':
-      if (!schedule || schedule.revision !== data.revision) loadSchedule();
+      if (!scheduleSession.snapshot || data.revision > scheduleSession.snapshot.revision) {
+        scheduleSession.minRevision = Math.max(scheduleSession.minRevision, data.revision);
+        loadSchedule();
+      }
       break;
     default:
       // Unknown events from newer Quelea versions are ignored.
@@ -1100,7 +1127,8 @@ function signedOut(message) {
   const ws = socket;
   socket = null;
   if (ws) ws.close();
-  live = sections = schedule = null;
+  live = sections = null;
+  resetSchedule();
   expectedSectionsVersion = null;
   sectionsRequest++;
   liveVersion++;

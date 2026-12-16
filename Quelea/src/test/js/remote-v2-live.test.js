@@ -15,8 +15,10 @@ function client() {
   vm.runInContext(`
     const requests = [];
     const commands = [];
-    const list = { children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } };
-    const elements = new Map([['sections', list]]);
+    const makeList = () => ({ children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } });
+    const list = makeList();
+    const drawer = makeList();
+    const elements = new Map([['sections', list], ['schedule', drawer]]);
     document.getElementById = id => {
       if (!elements.has(id)) elements.set(id, {});
       return elements.get(id);
@@ -25,9 +27,11 @@ function client() {
     renderLive = () => {};
     scrollToCurrent = () => {};
     toast = () => {};
-    api.get = path => new Promise((resolve, reject) => requests.push({ path, resolve, reject }));
-    api.post = (path, body) => new Promise((resolve, reject) => commands.push({ path, body, resolve, reject }));
-    api.put = (path, body) => new Promise((resolve, reject) => commands.push({ path, body, resolve, reject }));
+    request = (method, path, body) => new Promise((resolve, reject) => {
+      (method === 'GET' ? requests : commands).push({ method, path, body, resolve, reject });
+    });
+    const snapshot = (revision, ...ids) => ({ revision, items: ids.map(id => ({ id, title: id, type: 'song' })) });
+    const drawerTitles = () => drawer.children.map(row => row.children[1].children[0]).join(',');
   `, context);
   return {
     exec: code => vm.runInContext(code, context),
@@ -229,4 +233,82 @@ test('a reconnect snapshot and sign-out invalidate outstanding responses', async
   c.exec(`refreshState(); signedOut(''); requests[3].resolve({ itemId: 'b', sectionIndex: 0 });`);
   await c.flush();
   assert.equal(c.exec('live'), null);
+});
+
+test('out-of-order schedule reads keep the highest revision and the latest live marker at that revision', async () => {
+  const c = client();
+  c.exec(`loadSchedule(); loadSchedule();
+          requests[1].resolve(snapshot(2, 'A', 'B'));`);
+  await c.flush();
+  c.exec(`requests[0].resolve(snapshot(1, 'A'))`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), 'A,B');
+
+  c.exec(`loadSchedule();
+          handleMessage({ type: 'live.item', seq: 1, data: { itemId: 'B' } });
+          const current = snapshot(2, 'A', 'B');
+          current.items[1].live = true;
+          requests[3].resolve(current);`);
+  await c.flush();
+  c.exec(`requests[2].resolve(snapshot(2, 'A', 'B'))`);
+  await c.flush();
+  assert.equal(c.exec('drawer.children[1].attributes.class'), 'live');
+});
+
+test('schedule reads, adds and moves use the server revision regardless of request order', async () => {
+  const c = client();
+  c.exec(`loadSchedule(); requests[0].resolve(snapshot(1, 'A', 'B'))`);
+  await c.flush();
+  c.exec(`drawer.children[1].children[2].attributes.onclick();
+          addToSchedule({ songId: 'C' }); loadSchedule();
+          requests[1].resolve(snapshot(4, 'B', 'A', 'C', 'D'));`);
+  assert.equal(c.exec('commands[0].path'), '/schedule/items/B/move?ifRevision=1');
+  await c.flush();
+  c.exec(`commands[1].resolve({ schedule: snapshot(3, 'B', 'A', 'C') });
+          commands[0].resolve({ schedule: snapshot(2, 'B', 'A') });`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), 'B,A,C,D');
+
+  c.exec(`addToSchedule({ songId: 'E' }); loadSchedule(); loadSchedule();
+          requests[2].resolve(snapshot(4, 'B', 'A', 'C', 'D'));`);
+  await c.flush();
+  c.exec(`commands[2].resolve({ schedule: snapshot(5, 'B', 'A', 'C', 'D', 'E') });`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), 'B,A,C,D,E', 'an earlier request can carry a newer revision');
+  c.exec(`requests[3].resolve(snapshot(4, 'B', 'A', 'C', 'D'))`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), 'B,A,C,D,E', 'a delayed read cannot undo a successful edit');
+});
+
+test('a recovery read cannot undo a schedule change announced over the socket', async () => {
+  const c = client();
+  c.exec(`loadSchedule(); requests[0].resolve(snapshot(1, 'A'))`);
+  await c.flush();
+  c.exec(`run(() => Promise.reject(new ApiError(0, 'outcome_unknown', 'unknown')))`);
+  await c.flush();
+  c.exec(`const recovery = requests.findLast(r => r.path === '/schedule');
+          handleMessage({ type: 'schedule.changed', seq: 1, data: { revision: 3 } });
+          recovery.resolve(snapshot(2, 'A', 'B'));`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), 'A', 'wait for the announced revision');
+  c.exec(`requests.at(-1).resolve(snapshot(3, 'A', 'C'))`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), 'A,C');
+});
+
+test('a fresh connection can start at a lower schedule revision and ignores replies from the old session', async () => {
+  const c = client();
+  c.exec(`setConnection = () => {}; loadNotices = () => {}; showPairing = () => {};
+          loadSchedule(); requests[0].resolve(snapshot(9, 'Old'));`);
+  await c.flush();
+  c.exec(`addToSchedule({ songId: 'Late' });
+          handleMessage({ type: 'snapshot', seq: 0, data: { scheduleRevision: 0 } });
+          requests[1].resolve(snapshot(0, 'New'));`);
+  await c.flush();
+  c.exec(`commands[0].resolve({ schedule: snapshot(10, 'Old', 'Late') });`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), 'New');
+  c.exec(`loadSchedule(); signedOut(''); requests[2].resolve(snapshot(1, 'New'));`);
+  await c.flush();
+  assert.equal(c.exec('drawerTitles()'), '');
 });
