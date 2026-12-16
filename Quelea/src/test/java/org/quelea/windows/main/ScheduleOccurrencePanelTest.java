@@ -27,6 +27,83 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 /** Checks the real preview-to-live path for two occurrences of one song. */
 class ScheduleOccurrencePanelTest {
     @Test
+    void navigationWithAnEmptyScheduleKeepsWorkingWithinTheLiveItem() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        boolean previousOverflow = QueleaProperties.get().getSongOverflow();
+        boolean previousAdvance = QueleaProperties.get().getAdvanceOnLive();
+        try {
+            QueleaProperties.get().setSongOverflow(true);
+            QueleaProperties.get().setAdvanceOnLive(true);
+            onFx(() -> {
+                TestMainPanel main = createPanel();
+                LivePanel live = main.live;
+                WebDisplayable web = new WebDisplayable("about:blank");
+                try {
+                    live.setDisplayable(web, 0);
+                    assertDoesNotThrow(live::advance);
+                    assertDoesNotThrow(live::previous);
+                    assertSame(web, live.getDisplayable());
+
+                    // These panels have no internal slides, so both directions
+                    // are a no-op when there is no schedule to advance to.
+                    assertDoesNotThrow(() -> {
+                        var imagePanel = new org.quelea.windows.image.ImagePanel();
+                        imagePanel.advance();
+                        imagePanel.previous();
+                        live.getVideoPanel().advance();
+                        live.getVideoPanel().previous();
+                        live.getAudioPanel().advance();
+                        live.getAudioPanel().previous();
+                        live.getTimerPanel().advance();
+                        live.getTimerPanel().previous();
+                    });
+
+                    var preview = new org.quelea.windows.presentation.PresentationPreview();
+                    var image = new javafx.scene.image.WritableImage(2, 2);
+                    preview.setSlides(new org.quelea.data.powerpoint.PresentationSlide[]{
+                        new org.quelea.data.powerpoint.PresentationSlide(image),
+                        new org.quelea.data.powerpoint.PresentationSlide(image)});
+                    preview.select(1);
+                    assertDoesNotThrow(preview::previousSlide);
+                    assertEquals(1, preview.getSelectedIndex());
+                    preview.advanceSlide(false);
+                    assertEquals(2, preview.getSelectedIndex(), "slides still advance within the live item");
+                    assertDoesNotThrow(() -> preview.advanceSlide(false));
+                    assertEquals(2, preview.getSelectedIndex());
+                    preview.previousSlide();
+                    assertEquals(1, preview.getSelectedIndex());
+
+                    SongDisplayable song = new SongDisplayable.Builder("Song", "Author")
+                            .lyrics("Verse 1\nFirst\n\nVerse 2\nSecond").get();
+                    live.setDisplayable(song, 0);
+                    live.advance();
+                    assertEquals(1, live.getLyricsPanel().getCurrentIndex(), "lyrics still advance within the live item");
+                    live.previous();
+                    assertEquals(0, live.getLyricsPanel().getCurrentIndex());
+
+                    main.schedule.list.add(web);
+                    main.schedule.list.add(song);
+                    var first = main.schedule.list.getItems().getFirst();
+                    var second = main.schedule.list.getItems().getLast();
+                    live.setScheduleItem(first, 0);
+                    main.preview.setScheduleItem(second, 0);
+                    live.advance();
+                    assertTrue(live.showsScheduleItem(second), "overflow still advances when the schedule has a next item");
+                } finally {
+                    live.removeDisplayable();
+                }
+                return null;
+            });
+        } finally {
+            QueleaProperties.get().setSongOverflow(previousOverflow);
+            QueleaProperties.get().setAdvanceOnLive(previousAdvance);
+            onFx(() -> { QueleaApp.get().setMainWindow(previousWindow); QueleaApp.get().setProjectionWindow(previousProjection); return null; });
+        }
+    }
+
+    @Test
     void goingLiveAgainAfterEditingSameSongNotifiesRemoteClients() throws Exception {
         assumeAvailable();
         MainWindow previousWindow = QueleaApp.get().getMainWindow();

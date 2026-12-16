@@ -16,11 +16,13 @@ import org.quelea.data.displayable.BiblePassage;
 import org.quelea.data.displayable.IndexedDisplayable;
 import org.quelea.data.displayable.SongDisplayable;
 import org.quelea.data.displayable.TextSection;
+import org.quelea.data.displayable.WebDisplayable;
 import org.quelea.data.bible.Bible;
 import org.quelea.data.bible.BibleVerse;
 import org.quelea.services.utils.QueleaProperties;
 import org.quelea.services.utils.QueleaPropertyKeys;
 import org.quelea.windows.main.LivePanel;
+import org.quelea.windows.main.DisplayStage;
 import org.quelea.windows.main.MainPanel;
 import org.quelea.windows.main.MainWindow;
 import org.quelea.windows.main.PreviewPanel;
@@ -36,6 +38,68 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
+    @Test
+    void remoteNavigationWorksAfterRemovingTheLastLiveScheduleItem() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        boolean previousClear = QueleaProperties.get().getClearLiveOnRemove();
+        var dispatcher = Executors.newSingleThreadExecutor();
+        RemoteApiServer server = null;
+        MainPanel[] main = new MainPanel[1];
+        try {
+            QueleaProperties.get().setClearLiveOnRemove(false);
+            FxQueleaControl control = onFx(() -> {
+                Class<?> fixture = Class.forName("org.quelea.windows.main.ScheduleOccurrencePanelTest");
+                var createPanel = fixture.getDeclaredMethod("createPanel");
+                createPanel.setAccessible(true);
+                main[0] = (MainPanel) createPanel.invoke(null);
+                ScheduleList schedule = main[0].getSchedulePanel().getScheduleList();
+                WebDisplayable web = new WebDisplayable("about:blank");
+                schedule.add(web);
+                schedule.getSelectionModel().clearAndSelect(0);
+                main[0].getPreviewPanel().setScheduleItem(schedule.getItems().getFirst(), 0);
+                main[0].getPreviewPanel().goLive();
+                schedule.getSelectionModel().clearAndSelect(0);
+                schedule.removeCurrentItem();
+                assertTrue(schedule.getItems().isEmpty());
+                assertSame(web, main[0].getLivePanel().getDisplayable());
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                LiveReader reader = new LiveReader(main[0], toolbar, new ItemIds(), () -> 0);
+                return new FxQueleaControl(main[0], toolbar, reader, () -> 0, FxCall.fx(), null);
+            });
+            DeviceAuth auth = token -> "test-token".equals(token)
+                    ? java.util.Optional.of(new DeviceAuth.Device("d_test", "Test", Scope.CONTROL))
+                    : java.util.Optional.empty();
+            server = new RemoteApiServer(new RemoteApiServer.Config(0, false, "test", null), control,
+                    new RemoteEventBus(dispatcher), auth, null);
+            server.start();
+            var http = java.net.http.HttpClient.newHttpClient();
+            String itemId = control.getState().itemId();
+            assertNotNull(itemId);
+            for (String path : List.of("/api/v2/live/next", "/api/v2/live/prev")) {
+                var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:" + server.getPort() + path))
+                        .header("Authorization", "Bearer test-token")
+                        .POST(java.net.http.HttpRequest.BodyPublishers.noBody()).build();
+                var response = http.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, response.statusCode(), response.body());
+                assertEquals(itemId, com.google.gson.JsonParser.parseString(response.body()).getAsJsonObject().get("itemId").getAsString());
+            }
+            assertEquals(itemId, control.getState().itemId());
+        } finally {
+            if (server != null) server.stop();
+            dispatcher.shutdownNow();
+            QueleaProperties.get().setClearLiveOnRemove(previousClear);
+            onFx(() -> {
+                if (main[0] != null) main[0].getLivePanel().removeDisplayable();
+                QueleaApp.get().setMainWindow(previousWindow);
+                QueleaApp.get().setProjectionWindow(previousProjection);
+                return null;
+            });
+        }
+    }
+
     @Test
     void sectionPreconditionIsCheckedWhenTheFxCommandExecutes() throws Exception {
         assumeAvailable();

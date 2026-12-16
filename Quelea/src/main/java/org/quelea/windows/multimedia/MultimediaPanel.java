@@ -122,6 +122,7 @@ public class MultimediaPanel extends AbstractPanel {
      */
     public void advance() {
         MainPanel qmp = QueleaApp.get().getMainWindow().getMainPanel();
+        if (qmp.getSchedulePanel().getScheduleList().getItems().isEmpty()) return;
         boolean lastItemTest = qmp.getLivePanel().getDisplayable() == qmp.getSchedulePanel().getScheduleList().getItems().get(qmp.getSchedulePanel().getScheduleList().getItems().size() - 1).displayable();
         if (QueleaProperties.get().getAdvanceOnLive() && QueleaProperties.get().getSongOverflow() && !lastItemTest) {
             qmp.getPreviewPanel().goLive();
@@ -134,6 +135,7 @@ public class MultimediaPanel extends AbstractPanel {
      */
     public void previous() {
         MainPanel qmp = QueleaApp.get().getMainWindow().getMainPanel();
+        if (qmp.getSchedulePanel().getScheduleList().getItems().isEmpty()) return;
         boolean firstItemTest = qmp.getSchedulePanel().getScheduleList().getItems().get(0).displayable() == qmp.getLivePanel().getDisplayable();
         if (QueleaProperties.get().getAdvanceOnLive() && QueleaProperties.get().getSongOverflow() && !firstItemTest) {
             //Assuming preview panel is one ahead, and should be one behind
