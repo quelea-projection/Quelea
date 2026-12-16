@@ -66,8 +66,19 @@ public final class DeviceRegistry implements DeviceAuth {
 
     /** The requested registry change could not be saved. */
     public static final class PersistenceException extends RuntimeException {
-        PersistenceException(Throwable cause) {
-            super("Could not save the device registry; the device is still paired", cause);
+        public enum Operation { PAIR, REVOKE }
+
+        private final Operation operation;
+
+        PersistenceException(Operation operation, Throwable cause) {
+            super(operation == Operation.PAIR
+                    ? "Could not save the device registry; the device was not paired"
+                    : "Could not save the device registry; the device is still paired", cause);
+            this.operation = operation;
+        }
+
+        public Operation getOperation() {
+            return operation;
         }
     }
 
@@ -163,6 +174,8 @@ public final class DeviceRegistry implements DeviceAuth {
      * @param platform the platform the device gave, may be null.
      * @param scope what the device may do.
      * @return the device id and its token.
+     * @throws PersistenceException if the pairing could not be saved; the
+     * device is not paired.
      */
     public Paired pair(String name, String platform, Scope scope) {
         byte[] tokenBytes = new byte[TOKEN_BYTES];
@@ -174,9 +187,18 @@ public final class DeviceRegistry implements DeviceAuth {
         long now = clock.millis();
         String storedName = clean(name, 64, "Device");
         synchronized (this) {
-            byHash.put(hash(token), new Stored(id, storedName, clean(platform, 32, "unknown"),
-                    scope, hash(token), now, now));
-            save();
+            String tokenHash = hash(token);
+            Map<String, Stored> updated = new LinkedHashMap<>(byHash);
+            updated.put(tokenHash, new Stored(id, storedName, clean(platform, 32, "unknown"),
+                    scope, tokenHash, now, now));
+            try {
+                write(updated);
+            } catch (IOException | SecurityException ex) {
+                LOGGER.log(Level.WARNING, "Could not save " + file + "; the device was not paired", ex);
+                throw new PersistenceException(PersistenceException.Operation.PAIR, ex);
+            }
+            byHash.clear();
+            byHash.putAll(updated);
         }
         LOGGER.log(Level.INFO, "Paired remote device {0} ({1})", new Object[]{id, storedName});
         notifyChanges();
@@ -202,7 +224,7 @@ public final class DeviceRegistry implements DeviceAuth {
                     write(updated);
                 } catch (IOException | SecurityException ex) {
                     LOGGER.log(Level.WARNING, "Could not save " + file + "; the device remains paired", ex);
-                    throw new PersistenceException(ex);
+                    throw new PersistenceException(PersistenceException.Operation.REVOKE, ex);
                 }
                 byHash.clear();
                 byHash.putAll(updated);

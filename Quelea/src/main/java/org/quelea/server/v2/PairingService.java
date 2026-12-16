@@ -123,7 +123,7 @@ public final class PairingService {
      * Where a request stands.
      */
     public enum RequestState {
-        PENDING, APPROVED, DENIED, EXPIRED
+        PENDING, APPROVED, DENIED, EXPIRED, STORAGE_ERROR
     }
 
     /**
@@ -206,6 +206,8 @@ public final class PairingService {
      * @return the new device and its token.
      * @throws PairingException if the code is wrong, expired or pairing is
      * closed.
+     * @throws DeviceRegistry.PersistenceException if the device could not be
+     * saved; the code is consumed and the device is not paired.
      */
     public DeviceRegistry.Paired pairWithCode(String code, String name, String platform) {
         Scope scope;
@@ -270,6 +272,8 @@ public final class PairingService {
      * @param scope what the device may do.
      * @return the new device, or null if the request is no longer waiting or
      * was cancelled while approval was in progress.
+     * @throws DeviceRegistry.PersistenceException if the pairing could not be
+     * saved, or a cancelled approval could not be revoked.
      */
     public DeviceRegistry.Paired approve(String id, Scope scope) {
         Request request;
@@ -284,6 +288,15 @@ public final class PairingService {
         DeviceRegistry.Paired device;
         try {
             device = registry.pair(request.name(), request.platform(), scope);
+        } catch (DeviceRegistry.PersistenceException ex) {
+            synchronized (this) {
+                if (!approvalCancelled) {
+                    answer(id, new RequestStatus(RequestState.STORAGE_ERROR, null));
+                }
+                approving = null;
+                approvalCancelled = false;
+            }
+            throw ex;
         } catch (RuntimeException | Error ex) {
             synchronized (this) {
                 approving = null;
@@ -353,6 +366,7 @@ public final class PairingService {
      * Where a request stands. Approval in progress is reported as pending,
      * even after the deadline for the operator's decision. An approval is
      * handed out once: the token is not kept after it is collected.
+     * A storage error can be polled again until it expires.
      *
      * @param id the request's id.
      * @return the answer; unknown ids are {@link RequestState#EXPIRED}.
@@ -363,8 +377,13 @@ public final class PairingService {
                 || (approving != null && !approvalCancelled && approving.id().equals(id))) {
             return new RequestStatus(RequestState.PENDING, null);
         }
-        answerExpiry.remove(id);
-        RequestStatus answer = answers.remove(id);
+        RequestStatus answer = answers.get(id);
+        // A storage failure contains no secret and can safely be polled again
+        // if the response was lost. Successful tokens are still handed out once.
+        if (answer == null || answer.state() != RequestState.STORAGE_ERROR) {
+            answerExpiry.remove(id);
+            answers.remove(id);
+        }
         return answer == null ? new RequestStatus(RequestState.EXPIRED, null) : answer;
     }
 

@@ -3,6 +3,7 @@ package org.quelea.server.v2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -109,6 +110,47 @@ class PairingApiTest {
 
         assertEquals(200, send("GET", "/api/v2/state", token, null).statusCode());
         assertEquals(200, send("POST", "/api/v2/live/next", token, null).statusCode());
+    }
+
+    @Test
+    void codePairingReportsStorageFailureWithoutIssuingAToken() throws Exception {
+        String code = pairing.open(Scope.CONTROL).code();
+        Path obstruction = dir.resolve("devices.json.tmp");
+        Files.createDirectory(obstruction);
+        HttpResponse<String> response = send("POST", "/api/v2/pair", null,
+                "{\"code\":\"" + code + "\",\"name\":\"Phone\"}");
+        assertEquals(503, response.statusCode());
+        assertEquals("pairing_not_saved", errorCode(response));
+        assertFalse(json(response).has("token"));
+        assertTrue(registry.list().isEmpty());
+        assertTrue(new DeviceRegistry(dir.resolve("devices.json")).list().isEmpty());
+        assertFalse(pairing.isOpen());
+
+        Files.delete(obstruction);
+        String token = pairWithCode("Phone");
+        assertTrue(new DeviceRegistry(dir.resolve("devices.json")).authenticate(token).isPresent());
+    }
+
+    @Test
+    void approvalPairingReportsStorageFailureToPollingDevice() throws Exception {
+        String id = json(send("POST", "/api/v2/pair/requests", null, "{\"name\":\"Phone\"}")).get("id").getAsString();
+        Path obstruction = dir.resolve("devices.json.tmp");
+        Files.createDirectory(obstruction);
+        var failure = assertThrows(DeviceRegistry.PersistenceException.class, () -> pairing.approve(id, Scope.CONTROL));
+        assertEquals(DeviceRegistry.PersistenceException.Operation.PAIR, failure.getOperation());
+        for (int i = 0; i < 2; i++) {
+            JsonObject status = json(send("GET", "/api/v2/pair/requests/" + id, null, null));
+            assertEquals("storage_error", status.get("status").getAsString());
+            assertTrue(status.get("device").isJsonNull());
+        }
+        assertTrue(registry.list().isEmpty());
+        assertTrue(new DeviceRegistry(dir.resolve("devices.json")).list().isEmpty());
+        Files.delete(obstruction);
+        String retryId = json(send("POST", "/api/v2/pair/requests", null, "{\"name\":\"Phone\"}")).get("id").getAsString();
+        pairing.approve(retryId, Scope.CONTROL);
+        JsonObject approved = json(send("GET", "/api/v2/pair/requests/" + retryId, null, null));
+        String token = approved.getAsJsonObject("device").get("token").getAsString();
+        assertTrue(new DeviceRegistry(dir.resolve("devices.json")).authenticate(token).isPresent());
     }
 
     @Test

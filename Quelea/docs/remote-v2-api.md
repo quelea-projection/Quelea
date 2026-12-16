@@ -36,16 +36,20 @@ select the desired scope. `POST /pair` with
 `{"name":"Phone","platform":"android","code":"ABC234"}` returns
 `{"deviceId":"d_…","name":"Phone","token":"…","scope":"control"}`.
 The platform is optional. A code works once, expires after two minutes and is
-closed after five wrong attempts.
+closed after five wrong attempts. If storage fails, the response is 503
+`pairing_not_saved`, the device is not paired and the code is consumed. Fix
+the storage problem and open a new code before retrying.
 
 **Approval pairing:** `POST /pair/requests` with
 `{"name":"Phone","platform":"android"}` returns `{ "id": "…",
 "expiresIn": 60 }`. Poll `GET /pair/requests/{id}` for `{ "status":
-"pending|approved|denied|expired", "device": … }`. On approval, `device`
+"pending|approved|denied|expired|storage_error", "device": … }`. On approval, `device`
 has the same fields as code pairing; the token is returned only once. The
 operator chooses the scope in Quelea. `DELETE /pair/requests/{id}` cancels a
 request. One request can wait at a time. A denial temporarily blocks further
-requests from that address.
+requests from that address. `storage_error` means the device was not paired;
+it remains available to poll until the answer expires, so a lost response can
+be retried. Fix the storage problem and create a new pairing request.
 
 `DELETE /devices/me` requires a view or control token and revokes that device;
 its response is `{ "revoked": "d_…" }`. On `revocation_not_saved`, the

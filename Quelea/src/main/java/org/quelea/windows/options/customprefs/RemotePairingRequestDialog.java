@@ -131,8 +131,10 @@ public class RemotePairingRequestDialog extends Stage {
             try {
                 pairing.approve(request.id(), viewOnly.isSelected() ? Scope.VIEW : Scope.CONTROL);
             } catch (DeviceRegistry.PersistenceException ex) {
-                Dialog.showError(LabelGrabber.INSTANCE.getLabel("remote.v2.revoke.error.title"),
-                        LabelGrabber.INSTANCE.getLabel("remote.v2.revoke.error.message"));
+                String label = ex.getOperation() == DeviceRegistry.PersistenceException.Operation.PAIR
+                        ? "remote.v2.pair.error." : "remote.v2.revoke.error.";
+                Dialog.showError(LabelGrabber.INSTANCE.getLabel(label + "title"),
+                        LabelGrabber.INSTANCE.getLabel(label + "message"));
             }
         } else {
             pairing.deny(request.id());

@@ -14,6 +14,8 @@ const TEXTS = {
   en: {
     'pair.title': 'Pair this browser',
     'pair.cancelFailed': 'Could not remove the pairing in Quelea. Ask the operator to check storage and revoke it in Server Settings.',
+    'pair.storageError': 'Quelea could not save the pairing. Ask the operator to check storage, then try again.',
+    'pair.storageCodeError': 'Quelea could not save the pairing. Ask the operator to check storage and open a new pairing code.',
     'pair.help': 'Ask for access and allow it in Quelea, or enter the code from Settings → Server → “Pair new device”.',
     'pair.ask': 'Ask Quelea for access',
     'pair.waiting': 'Waiting for someone to allow this browser in Quelea… ($1 s)',
@@ -133,6 +135,8 @@ const TEXTS = {
   sv: {
     'pair.title': 'Para den här webbläsaren',
     'pair.cancelFailed': 'Kunde inte ta bort parkopplingen i Quelea. Be operatören kontrollera lagringen och återkalla den i serverinställningarna.',
+    'pair.storageError': 'Quelea kunde inte spara parkopplingen. Be operatören kontrollera lagringen och försök sedan igen.',
+    'pair.storageCodeError': 'Quelea kunde inte spara parkopplingen. Be operatören kontrollera lagringen och öppna en ny parkopplingskod.',
     'pair.help': 'Be om åtkomst och tillåt den i Quelea, eller skriv in koden från Inställningar → Server → ”Para ny enhet”.',
     'pair.ask': 'Be Quelea om åtkomst',
     'pair.waiting': 'Väntar på att någon tillåter webbläsaren i Quelea… ($1 s)',
@@ -1053,7 +1057,7 @@ function setupPairing() {
       $('pair-code').value = '';
       showApp();
     } catch (e) {
-      $('pair-error').textContent = e.message;
+      $('pair-error').textContent = e.code === 'pairing_not_saved' ? t('pair.storageCodeError') : e.message;
     }
   };
   setupPairRequest();
@@ -1116,6 +1120,8 @@ function setupPairRequest() {
           stop(t('pair.denied'));
         } else if (answer.status === 'expired') {
           stop(t('pair.expired'));
+        } else if (answer.status === 'storage_error') {
+          stop(t('pair.storageError'));
         }
       } catch (e) {
         // A dropped answer: ask again in a moment.

@@ -63,6 +63,38 @@ class DeviceRegistryTest {
     }
 
     @Test
+    void failedPairingDoesNotCreateAnInMemoryOrPersistentDevice() throws Exception {
+        SecureRandom predictable = new SecureRandom() {
+            private byte next;
+            @Override public void nextBytes(byte[] bytes) { java.util.Arrays.fill(bytes, ++next); }
+        };
+        DeviceRegistry registry = new DeviceRegistry(dir.resolve("remote-devices.json"), clock, predictable);
+        var existing = registry.pair("Existing", "web", Scope.VIEW);
+        List<String> changes = new ArrayList<>();
+        registry.addChangeListener(() -> changes.add("changed"));
+        byte[] failedTokenBytes = new byte[32];
+        java.util.Arrays.fill(failedTokenBytes, (byte) 3);
+        String failedToken = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(failedTokenBytes);
+        Path obstruction = dir.resolve("remote-devices.json.tmp");
+        Files.createDirectory(obstruction);
+
+        var failure = assertThrows(DeviceRegistry.PersistenceException.class,
+                () -> registry.pair("Failed", "web", Scope.CONTROL));
+        assertEquals(DeviceRegistry.PersistenceException.Operation.PAIR, failure.getOperation());
+        assertEquals(1, registry.list().size());
+        assertTrue(registry.authenticate(existing.token()).isPresent());
+        assertTrue(registry.authenticate(failedToken).isEmpty());
+        assertTrue(registry().authenticate(failedToken).isEmpty());
+        assertTrue(registry().authenticate(existing.token()).isPresent());
+        assertTrue(changes.isEmpty());
+
+        Files.delete(obstruction);
+        var retry = registry.pair("Retry", "web", Scope.CONTROL);
+        assertTrue(registry().authenticate(retry.token()).isPresent());
+        assertEquals(List.of("changed"), changes);
+    }
+
+    @Test
     void revokeStopsTheTokenAndTellsListeners() {
         DeviceRegistry registry = registry();
         DeviceRegistry.Paired paired = registry.pair("Phone", "ios", Scope.CONTROL);

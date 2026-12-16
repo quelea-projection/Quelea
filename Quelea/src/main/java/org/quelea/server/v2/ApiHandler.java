@@ -378,8 +378,11 @@ final class ApiHandler extends Handler.Abstract {
             body = Json.error(ex);
         } catch (DeviceRegistry.PersistenceException ex) {
             status = 503;
-            body = Json.error(new ApiException(status, "revocation_not_saved",
-                    "Could not save the device registry; the device is still paired. Check storage and try again."));
+            boolean pairingFailed = ex.getOperation() == DeviceRegistry.PersistenceException.Operation.PAIR;
+            body = Json.error(new ApiException(status, pairingFailed ? "pairing_not_saved" : "revocation_not_saved",
+                    pairingFailed
+                            ? "Could not save the device registry; the device was not paired. Check storage and open a new pairing code."
+                            : "Could not save the device registry; the device is still paired. Check storage and try again."));
         } catch (NoSuchItemException | NoSuchElementException ex) {
             ApiException notFound = ApiException.notFound(ex.getMessage());
             status = notFound.getStatus();
