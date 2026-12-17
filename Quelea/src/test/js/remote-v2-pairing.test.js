@@ -25,6 +25,25 @@ function client() {
   return { context, elements, exec: code => vm.runInContext(code, context) };
 }
 
+test('signing out stops heartbeat, reconnect and media timers', () => {
+  const c = client();
+  c.exec(`const stopped = [];
+    clearInterval = id => stopped.push(id); clearTimeout = id => stopped.push(id);
+    showPairing = () => {}; resetNotices = () => {}; resetSchedule = () => {};
+    pingTimer = 1; pongTimer = 2; reconnectTimer = 3; mediaPoll = 4;
+    saveToken('old'); signedOut('');`);
+  assert.deepEqual(Array.from(c.exec('stopped')), [1, 2, 3, 4]);
+});
+
+test('an old tab cannot remove a newer token from shared storage', () => {
+  const c = client();
+  c.exec(`let stored = 'old';
+    localStorage.getItem = () => stored;
+    localStorage.removeItem = () => { stored = null; };
+    token = 'old'; stored = 'new'; saveToken(null);`);
+  assert.equal(c.exec('stored'), 'new');
+});
+
 test('an old unauthorized response cannot sign out a newly paired browser', async () => {
   const c = client();
   c.exec(`let finishOld;

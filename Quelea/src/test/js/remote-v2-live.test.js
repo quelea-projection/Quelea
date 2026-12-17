@@ -40,6 +40,12 @@ function client() {
   };
 }
 
+test('removing a notice does not submit the notice form', () => {
+  const c = client();
+  c.exec(`notices = [{id:'nt_1', text:'Notice'}]; renderNotices();`);
+  assert.equal(c.exec("$('notices').children[0].children[1].attributes.type"), 'button');
+});
+
 test('controls are unavailable until a connection is ready and after it closes', () => {
   const c = client();
   c.exec(`$('conn').dataset = {};
