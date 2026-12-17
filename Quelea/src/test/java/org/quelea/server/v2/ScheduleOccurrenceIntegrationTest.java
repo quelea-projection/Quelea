@@ -40,6 +40,63 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
     @Test
+    void replacingLiveTimerRepublishesUnchangedMediaState() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            RemoteEventBus bus = new RemoteEventBus(executor);
+            CountDownLatch mediaEvents = new CountDownLatch(2);
+            var events = new CopyOnWriteArrayList<RemoteEvent>();
+            bus.subscribe((sequence, event) -> {
+                events.add(event);
+                if (event instanceof RemoteEvent.MediaChanged) mediaEvents.countDown();
+            });
+            MainPanel main = onFx(() -> {
+                MainPanel panel = createMainPanel();
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                LiveStateWatcher watcher = new LiveStateWatcher(panel, toolbar, new ItemIds(), bus,
+                        new NoticeReader(new org.quelea.services.notice.NoticeDialog(), new NoticeIds()));
+                watcher.install();
+                ScheduleList list = panel.getSchedulePanel().getScheduleList();
+                list.add(new org.quelea.data.displayable.TimerDisplayable("First", 90, "", "", ThemeDTO.DEFAULT_THEME));
+                panel.getLivePanel().setScheduleItem(list.getItems().getFirst(), 0);
+                return panel;
+            });
+            onFx(() -> null);
+            executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            onFx(() -> {
+                ScheduleList list = main.getSchedulePanel().getScheduleList();
+                list.replaceItem(list.getItems().getFirst(),
+                        new org.quelea.data.displayable.TimerDisplayable("Edited", 120, "", "", ThemeDTO.DEFAULT_THEME));
+                main.getLivePanel().setScheduleItem(list.getItems().getFirst(), 0);
+                return null;
+            });
+            assertTrue(mediaEvents.await(5, TimeUnit.SECONDS));
+            var media = events.stream().filter(RemoteEvent.MediaChanged.class::isInstance)
+                    .map(RemoteEvent.MediaChanged.class::cast).toList();
+            assertEquals(2, media.size());
+            assertEquals(media.getFirst(), media.getLast(), "the replacement has the same occurrence and playback state");
+            int lastLiveItem = -1;
+            int lastMedia = -1;
+            for (int i = 0; i < events.size(); i++) {
+                if (events.get(i) instanceof RemoteEvent.LiveItemChanged) lastLiveItem = i;
+                if (events.get(i) instanceof RemoteEvent.MediaChanged) lastMedia = i;
+            }
+            assertTrue(lastMedia > lastLiveItem, "the replacement media follows its live item event");
+        } finally {
+            executor.shutdownNow();
+            onFx(() -> {
+                QueleaApp.get().setMainWindow(previousWindow);
+                QueleaApp.get().setProjectionWindow(previousProjection);
+                return null;
+            });
+        }
+    }
+
+    @Test
     void remoteRemovalKeepsDesktopSelectionAndPreviewInSync() throws Exception {
         assumeAvailable();
         MainWindow previousWindow = QueleaApp.get().getMainWindow();

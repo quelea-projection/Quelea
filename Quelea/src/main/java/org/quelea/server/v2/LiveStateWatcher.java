@@ -201,6 +201,7 @@ final class LiveStateWatcher {
                     d != null && d.supportClear()));
             // The new item may play by itself (videos can start on going
             // live, timers always do); say so after live.item.
+            lastMedia = null;
             scheduleMedia();
         } else if (!Objects.equals(sectionsVersion, lastSectionsVersion)) {
             bus.publish(new RemoteEvent.LiveSectionsChanged(itemId, sectionsVersion));
