@@ -439,6 +439,7 @@ public final class PairingService {
             pending = null;
         }
         answerExpiry.entrySet().removeIf(entry -> {
+            if (cancelledAnswers.contains(entry.getKey())) return false;
             boolean old = !now.isBefore(entry.getValue());
             if (old) {
                 answers.remove(entry.getKey());

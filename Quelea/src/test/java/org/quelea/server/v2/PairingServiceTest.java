@@ -224,6 +224,8 @@ class PairingServiceTest {
         assertTrue(registry.authenticate(device.token()).isPresent());
         assertEquals(PairingService.RequestState.CANCEL_FAILED, pairing.requestStatus(request.id()).state());
         assertNull(pairing.requestStatus(request.id()).paired());
+        clock.advance(PairingService.REQUEST_LIFETIME.plusSeconds(1));
+        assertEquals(PairingService.RequestState.CANCEL_FAILED, pairing.requestStatus(request.id()).state());
         Files.delete(obstruction);
         pairing.cancel(request.id());
         assertTrue(registry.authenticate(device.token()).isEmpty());
