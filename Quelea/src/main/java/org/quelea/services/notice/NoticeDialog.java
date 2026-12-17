@@ -20,7 +20,8 @@ package org.quelea.services.notice;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import javafx.application.Platform;
@@ -218,7 +219,7 @@ public class NoticeDialog extends Stage {
      * @param notice the notice to remove.
      */
     public void removeNotice(Notice notice) {
-        noticeList.getItems().remove(notice);
+        noticeList.getItems().removeIf(active -> active == notice);
         for (NoticeDrawer drawer : noticeDrawers) {
             drawer.removeNotice(notice);
         }
@@ -242,15 +243,20 @@ public class NoticeDialog extends Stage {
     public void noticesUpdated() {
         Notice selected = noticeList.getSelectionModel().getSelectedItem();
         noticeList.getItems().clear();
-        Set<Notice> noticesSet = new HashSet<>();
+        // Two notices with identical contents can be queued independently.
+        // Only the same instance shared by multiple drawers is a duplicate.
+        Set<Notice> noticesSet = Collections.newSetFromMap(new IdentityHashMap<>());
         for (NoticeDrawer drawer : noticeDrawers) {
-            noticesSet.addAll(drawer.getNotices());
-        }
-        for (Notice notice : noticesSet) {
-            noticeList.getItems().add(notice);
+            for (Notice notice : drawer.getNotices()) {
+                if (noticesSet.add(notice)) {
+                    noticeList.getItems().add(notice);
+                    if (notice == selected) {
+                        noticeList.getSelectionModel().selectLast();
+                    }
+                }
+            }
         }
         NoticeEntryDialog.noticesUpdated(noticesSet);
-        noticeList.getSelectionModel().select(selected);
     }
 
     /**

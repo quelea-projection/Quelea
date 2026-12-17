@@ -148,8 +148,10 @@ files are not overwritten; Quelea chooses a numbered name when needed.
 notice. Saved entries have `{text, times, color}`. `POST /notices` (control)
 accepts `{ "text": "Welcome", "times": 1, "color": "#ffffff" }`;
 `times` defaults to 1, accepts 0 for indefinite or 1–100, and color is optional.
-Text is limited to 500 characters. `DELETE /notices/{id}` (control) removes
-an active notice. Both mutations return the updated notices object.
+Text is limited to 500 characters. Each active notice has its own ID, even
+when its contents match another notice. `DELETE /notices/{id}` (control)
+removes only the notice with that ID. A notice already scrolling finishes
+its current pass. Both mutations return the updated notices object.
 
 ## Public lyrics
 
