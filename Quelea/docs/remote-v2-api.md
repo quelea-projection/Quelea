@@ -26,6 +26,26 @@ Item types are `song`, `bible`, `presentation`, `pdf`, `images` (an image
 group), `image`, `video`, `audio`, `timer`, `web` and `other`, or null when
 nothing is live.
 
+## Finding Quelea on the network
+
+When remote v2 is running and a network address is available, Quelea attempts
+to advertise the DNS-SD service `_quelea._tcp.local.`. Resolve the service
+to obtain its host and HTTP port. The instance name is normally
+`Quelea (hostname)`, or `Quelea` if no usable host name is available. Its TXT
+record contains these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `v` | API version, currently `2`. |
+| `path` | API base path, currently `/api/v2`. |
+| `tls` | `1` if TLS is available, otherwise `0`. The current server advertises `0`. |
+| `tp` | TLS port, present only if TLS is available. |
+| `quelea` | Quelea version. |
+| `addr` | Advertised IPv4 address, present when an IPv4 address is used. |
+
+Discovery may be unavailable when multicast is blocked or an announcement
+cannot be made. Allow users to enter the host and port shown in Quelea.
+
 ## Authentication and pairing
 
 `GET /info` requires no token and returns `api`, `quelea`, `tls`, `pairing`
@@ -44,8 +64,10 @@ closed after five wrong attempts. If storage fails, the response is 503
 the storage problem and open a new code before retrying.
 
 **Approval pairing:** `POST /pair/requests` with
-`{"name":"Phone","platform":"android"}` returns `{ "id": "…",
-"expiresIn": 60 }`. Poll `GET /pair/requests/{id}` for `{ "status":
+`{"name":"Phone","platform":"android"}` returns a response such as `{ "id": "…",
+"expiresIn": 59 }`. `expiresIn` is the remaining time in whole seconds, so
+use the returned value rather than assuming it is always 60. Poll
+`GET /pair/requests/{id}` for `{ "status":
 "pending|approved|denied|expired|storage_error|cancel_failed", "device": … }`. On approval, `device`
 has the same fields as code pairing; the token is returned only once. The
 operator chooses the scope in Quelea. `DELETE /pair/requests/{id}` cancels a
@@ -92,8 +114,8 @@ These routes require control scope and return the resulting `LiveState`.
 | `POST /schedule/items/{id}/live` | Put an item live. |
 | `PUT /live/screen` | Any of `{ "logo": true, "black": false, "clear": false }`; omitted or null fields are unchanged. |
 | `PUT /recording` | `{ "recording": true }`. Starting without a configured recordings folder returns 409 `recording_path_required`. |
-| `POST /live/media/play`, `POST /live/media/pause`, `POST /live/media/stop` | Supply `{ "itemId": "it_1" }` to control that live video, audio or timer. |
-| `PUT /live/media` | `{ "itemId": "it_1", "position": 0.5, "loop": true }`; position and loop may be omitted. Timers cannot seek or loop. Media commands require the current live item ID and return 409 `live_item_changed` if it has changed. A seek while stopped returns 409 `media_not_seekable` and changes neither position nor loop. |
+| `POST /live/media/play`, `POST /live/media/pause`, `POST /live/media/stop` | Supply `{ "itemId": "<current-item-id>" }` to control that live video, audio or timer. |
+| `PUT /live/media` | `{ "itemId": "<current-item-id>", "position": 0.5, "loop": true }`; position and loop may be omitted. Timers cannot seek or loop. Media commands require the current live item ID and return 409 `live_item_changed` if it has changed. A seek while stopped returns 409 `media_not_seekable` and changes neither position nor loop. |
 | `PUT /live/theme` | `{ "name": "Theme name" }`. |
 
 For a section selection, use the `itemId` and opaque `sectionsVersion` from
@@ -101,6 +123,10 @@ the same sections response. If the item or its displayed sections have changed, 
 command is refused with 409 `live_item_changed` or `live_sections_changed`;
 refresh the live state and sections before allowing another selection. Both
 values are required and checked when the command executes.
+
+For media commands, replace `<current-item-id>` with the live `itemId` from
+`GET /state` or the latest `live.item` event. IDs are opaque and change between
+Quelea sessions. Refresh the state if a command reports `live_item_changed`.
 
 For example:
 
