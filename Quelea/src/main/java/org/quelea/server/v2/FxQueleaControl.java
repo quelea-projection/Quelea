@@ -624,8 +624,9 @@ final class FxQueleaControl implements QueleaControl {
 
     // ---- Media ----
     @Override
-    public LiveState playMedia() {
+    public LiveState playMedia(String itemId) {
         return command(() -> {
+            requireMediaItem(itemId);
             LivePanel lp = mainPanel.getLivePanel();
             if (lp.getDisplayable() instanceof TimerDisplayable) {
                 if (!lp.getTimerPanel().runningProperty().get()) {
@@ -641,8 +642,9 @@ final class FxQueleaControl implements QueleaControl {
     }
 
     @Override
-    public LiveState pauseMedia() {
+    public LiveState pauseMedia(String itemId) {
         return command(() -> {
+            requireMediaItem(itemId);
             LivePanel lp = mainPanel.getLivePanel();
             if (lp.getDisplayable() instanceof TimerDisplayable) {
                 if (lp.getTimerPanel().runningProperty().get()) {
@@ -659,8 +661,9 @@ final class FxQueleaControl implements QueleaControl {
     }
 
     @Override
-    public LiveState stopMedia() {
+    public LiveState stopMedia(String itemId) {
         return command(() -> {
+            requireMediaItem(itemId);
             LivePanel lp = mainPanel.getLivePanel();
             if (lp.getDisplayable() instanceof TimerDisplayable) {
                 lp.getTimerPanel().stop();
@@ -671,11 +674,12 @@ final class FxQueleaControl implements QueleaControl {
     }
 
     @Override
-    public LiveState setMedia(Double position, Boolean loop) {
+    public LiveState setMedia(String itemId, Double position, Boolean loop) {
         if (position != null && (position.isNaN() || position < 0 || position > 1)) {
             throw new IllegalArgumentException("\"position\" must be from 0 to 1");
         }
         return command(() -> {
+            requireMediaItem(itemId);
             if (mainPanel.getLivePanel().getDisplayable() instanceof TimerDisplayable) {
                 throw new IllegalArgumentException("A timer cannot jump or loop");
             }
@@ -702,6 +706,12 @@ final class FxQueleaControl implements QueleaControl {
             return lp.getAudioPanel().getControls();
         }
         throw new IllegalArgumentException("The live item is not a video, audio file or timer");
+    }
+
+    private void requireMediaItem(String itemId) {
+        if (itemId == null || !itemId.equals(reader.liveItemId())) {
+            throw new ApiException(409, "live_item_changed", "The live item has changed");
+        }
     }
 
     // ---- Notices ----

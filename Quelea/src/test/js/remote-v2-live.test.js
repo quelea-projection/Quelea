@@ -40,6 +40,18 @@ function client() {
   };
 }
 
+test('a seek started on a previous live item is discarded', () => {
+  const c = client();
+  c.exec(`setupLiveTab();
+          applyState({ itemId: 'a', media: { kind: 'video', position: 0.1 } });
+          $('media-position').value = '0.75';
+          $('media-position').oninput();
+          applyState({ itemId: 'b', media: { kind: 'video', position: 0.2 } });
+          renderMedia = () => {};
+          $('media-position').onchange();`);
+  assert.equal(c.exec('commands.length'), 0);
+});
+
 test('notice events and delayed mutation replies cannot restore obsolete notices', async () => {
   const c = client();
   c.exec(`loadNotices();

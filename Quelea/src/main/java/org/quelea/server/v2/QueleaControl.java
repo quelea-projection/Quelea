@@ -146,11 +146,11 @@ public interface QueleaControl {
 
     // ---- The live video, audio file or timer. Each fails with
     // IllegalArgumentException if the live item is none of those.
-    LiveState playMedia();
+    LiveState playMedia(String itemId);
 
-    LiveState pauseMedia();
+    LiveState pauseMedia(String itemId);
 
-    LiveState stopMedia();
+    LiveState stopMedia(String itemId);
 
     /**
      * Jump and/or change looping; null leaves a setting as it is.
@@ -159,7 +159,7 @@ public interface QueleaControl {
      * @param loop true to play again at the end.
      * @return the new state.
      */
-    LiveState setMedia(Double position, Boolean loop);
+    LiveState setMedia(String itemId, Double position, Boolean loop);
 
     // ---- Schedule changes. A non-null ifRevision makes the change fail
     // with ScheduleConflictException if the schedule has another revision.

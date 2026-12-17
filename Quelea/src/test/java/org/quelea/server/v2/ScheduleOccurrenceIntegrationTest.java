@@ -293,6 +293,39 @@ class ScheduleOccurrenceIntegrationTest {
         assertEquals(0, selected.get());
         assertNotEquals(firstId.get(), secondId.get(), "duplicate occurrences have distinct IDs");
         assertEquals(1, control.gotoSection(secondId.get(), sectionsVersion.get(), 1).sectionIndex());
+        ApiException staleMedia = assertThrows(ApiException.class, () -> control.setMedia(firstId.get(), 0.75, null));
+        assertEquals("live_item_changed", staleMedia.getCode());
+    }
+
+    @Test
+    void delayedMediaCommandRejectsChangedLiveItem() throws Exception {
+        assumeAvailable();
+        var firstId = new java.util.concurrent.atomic.AtomicReference<String>();
+        FxQueleaControl control = onFx(() -> {
+            TestMainPanel main = withoutConstructor(TestMainPanel.class);
+            TestLivePanel live = withoutConstructor(TestLivePanel.class);
+            TestLyricsPanel lyrics = withoutConstructor(TestLyricsPanel.class);
+            lyrics.list = new SelectLyricsList();
+            live.lyrics = lyrics;
+            main.live = live;
+            TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+            toolbar.recording = new SimpleBooleanProperty(false);
+            SongDisplayable song = new SongDisplayable.Builder("Song", "Author")
+                    .lyrics("Verse 1\nFirst").get();
+            IndexedDisplayable first = new IndexedDisplayable(song, 0);
+            IndexedDisplayable second = new IndexedDisplayable(song, 1);
+            live.setScheduleItem(first, 0);
+            LiveReader reader = new LiveReader(main, toolbar, new ItemIds(), () -> 0);
+            firstId.set(reader.liveItemId());
+            FxCall fx = new FxCall(task -> Platform.runLater(() -> {
+                live.setScheduleItem(second, 0);
+                task.run();
+            }), Platform::isFxApplicationThread);
+            return new FxQueleaControl(main, toolbar, reader, () -> 0, fx, null);
+        });
+        ApiException error = assertThrows(ApiException.class, () -> control.setMedia(firstId.get(), 0.75, null));
+        assertEquals(409, error.getStatus());
+        assertEquals("live_item_changed", error.getCode());
     }
 
     @Test

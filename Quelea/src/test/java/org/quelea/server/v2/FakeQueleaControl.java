@@ -32,6 +32,12 @@ final class FakeQueleaControl implements QueleaControl {
      */
     volatile LiveState.Media media;
 
+    private void requireMediaItem(String itemId) {
+        if (!"it_1".equals(itemId)) {
+            throw new ApiException(409, "live_item_changed", "The live item has changed");
+        }
+    }
+
     private LiveState.Media requireMedia() {
         if (media == null) {
             throw new IllegalArgumentException("The live item is not a video, audio file or timer");
@@ -40,28 +46,32 @@ final class FakeQueleaControl implements QueleaControl {
     }
 
     @Override
-    public LiveState playMedia() {
+    public LiveState playMedia(String itemId) {
+        requireMediaItem(itemId);
         LiveState.Media m = requireMedia();
         media = new LiveState.Media(m.kind(), true, m.loop(), m.position());
         return getState();
     }
 
     @Override
-    public LiveState pauseMedia() {
+    public LiveState pauseMedia(String itemId) {
+        requireMediaItem(itemId);
         LiveState.Media m = requireMedia();
         media = new LiveState.Media(m.kind(), false, m.loop(), m.position());
         return getState();
     }
 
     @Override
-    public LiveState stopMedia() {
+    public LiveState stopMedia(String itemId) {
+        requireMediaItem(itemId);
         LiveState.Media m = requireMedia();
         media = new LiveState.Media(m.kind(), false, m.loop(), m.position() == null ? null : 0.0);
         return getState();
     }
 
     @Override
-    public LiveState setMedia(Double position, Boolean loop) {
+    public LiveState setMedia(String itemId, Double position, Boolean loop) {
+        requireMediaItem(itemId);
         if (position != null && (position < 0 || position > 1)) {
             throw new IllegalArgumentException("\"position\" must be from 0 to 1");
         }

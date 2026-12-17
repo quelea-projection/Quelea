@@ -470,6 +470,7 @@ function renderLive() {
 // so the state is fetched every second while something plays.
 let mediaPoll = null;
 let seeking = false;
+let seekingItemId = null;
 
 function renderMedia() {
   const media = live && live.media;
@@ -575,13 +576,19 @@ function setupLiveTab() {
   ['logo', 'black', 'clear'].forEach(name => {
     $('toggle-' + name).onclick = () => run(() => commandState(() => api.put('/live/screen', { [name]: !(live && live[name]) })));
   });
-  $('media-play').onclick = () => run(() => commandState(() => api.post(live.media.playing ? '/live/media/pause' : '/live/media/play')));
-  $('media-stop').onclick = () => run(() => commandState(() => api.post('/live/media/stop')));
-  $('media-loop').onclick = () => run(() => commandState(() => api.put('/live/media', { loop: !live.media.loop })));
+  $('media-play').onclick = () => run(() => commandState(() => api.post(live.media.playing ? '/live/media/pause' : '/live/media/play', { itemId: live.itemId })));
+  $('media-stop').onclick = () => run(() => commandState(() => api.post('/live/media/stop', { itemId: live.itemId })));
+  $('media-loop').onclick = () => run(() => commandState(() => api.put('/live/media', { itemId: live.itemId, loop: !live.media.loop })));
   const position = $('media-position');
-  position.oninput = () => { seeking = true; };
-  position.onchange = () => run(() => commandState(() => api.put('/live/media', { position: Number(position.value) })))
-    .finally(() => { seeking = false; });
+  position.oninput = () => { if (!seeking) seekingItemId = live && live.itemId; seeking = true; };
+  position.onchange = () => {
+    const itemId = seekingItemId;
+    const value = Number(position.value);
+    seeking = false;
+    seekingItemId = null;
+    if (!itemId || !live || itemId !== live.itemId) { renderMedia(); return; }
+    run(() => commandState(() => api.put('/live/media', { itemId, position: value })));
+  };
 }
 
 // ---- Schedule tab ------------------------------------------------------

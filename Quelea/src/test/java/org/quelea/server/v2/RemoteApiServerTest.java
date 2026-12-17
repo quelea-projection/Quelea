@@ -498,25 +498,35 @@ class RemoteApiServerTest {
 
     @Test
     void controlTheLiveVideo() throws Exception {
-        assertEquals(400, send("POST", "/api/v2/live/media/play", CONTROL_TOKEN, null).statusCode(),
+        assertEquals(400, send("POST", "/api/v2/live/media/play", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}").statusCode(),
                 "a song cannot play");
         assertTrue(json(send("GET", "/api/v2/state", VIEW_TOKEN, null)).get("media").isJsonNull());
 
         control.media = new LiveState.Media("video", false, false, 0.0);
-        JsonObject media = json(send("POST", "/api/v2/live/media/play", CONTROL_TOKEN, null)).getAsJsonObject("media");
+        for (String action : List.of("play", "pause", "stop")) {
+            assertEquals(400, send("POST", "/api/v2/live/media/" + action, CONTROL_TOKEN, "{}").statusCode());
+            HttpResponse<String> stale = send("POST", "/api/v2/live/media/" + action, CONTROL_TOKEN,
+                    "{\"itemId\":\"it_old\"}");
+            assertEquals(409, stale.statusCode());
+            assertEquals("live_item_changed", errorCode(stale));
+        }
+        assertEquals(409, send("PUT", "/api/v2/live/media", CONTROL_TOKEN,
+                "{\"itemId\":\"it_old\",\"position\":0.75}").statusCode());
+        assertEquals(0.0, control.media.position());
+        JsonObject media = json(send("POST", "/api/v2/live/media/play", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}")).getAsJsonObject("media");
         assertEquals("video", media.get("kind").getAsString());
         assertTrue(media.get("playing").getAsBoolean());
 
-        media = json(send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"position\":0.25,\"loop\":true}"))
+        media = json(send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"position\":0.25,\"loop\":true}"))
                 .getAsJsonObject("media");
         assertEquals(0.25, media.get("position").getAsDouble());
         assertTrue(media.get("loop").getAsBoolean());
-        assertEquals(400, send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"position\":1.5}").statusCode());
-        assertEquals(400, send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"position\":\"half\"}").statusCode());
+        assertEquals(400, send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"position\":1.5}").statusCode());
+        assertEquals(400, send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"position\":\"half\"}").statusCode());
 
-        assertFalse(json(send("POST", "/api/v2/live/media/pause", CONTROL_TOKEN, null))
+        assertFalse(json(send("POST", "/api/v2/live/media/pause", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}"))
                 .getAsJsonObject("media").get("playing").getAsBoolean());
-        assertEquals(0.0, json(send("POST", "/api/v2/live/media/stop", CONTROL_TOKEN, null))
+        assertEquals(0.0, json(send("POST", "/api/v2/live/media/stop", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}"))
                 .getAsJsonObject("media").get("position").getAsDouble());
         assertEquals(403, send("POST", "/api/v2/live/media/play", VIEW_TOKEN, null).statusCode());
     }
@@ -524,9 +534,9 @@ class RemoteApiServerTest {
     @Test
     void timersPlayButCannotJump() throws Exception {
         control.media = new LiveState.Media("timer", true, null, null);
-        assertFalse(json(send("POST", "/api/v2/live/media/pause", CONTROL_TOKEN, null))
+        assertFalse(json(send("POST", "/api/v2/live/media/pause", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}"))
                 .getAsJsonObject("media").get("playing").getAsBoolean());
-        assertEquals(400, send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"loop\":true}").statusCode());
+        assertEquals(400, send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"loop\":true}").statusCode());
     }
 
     @Test

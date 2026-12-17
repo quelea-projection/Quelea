@@ -106,12 +106,12 @@ final class ApiHandler extends Handler.Abstract {
         route("PUT", "/recording", Scope.CONTROL,
                 call -> control.setRecording(Json.requireBoolean(call.body(), "recording")));
         // The live video, audio file or timer.
-        route("POST", "/live/media/play", Scope.CONTROL, call -> control.playMedia());
-        route("POST", "/live/media/pause", Scope.CONTROL, call -> control.pauseMedia());
-        route("POST", "/live/media/stop", Scope.CONTROL, call -> control.stopMedia());
+        route("POST", "/live/media/play", Scope.CONTROL, call -> control.playMedia(mediaItemId(call.body())));
+        route("POST", "/live/media/pause", Scope.CONTROL, call -> control.pauseMedia(mediaItemId(call.body())));
+        route("POST", "/live/media/stop", Scope.CONTROL, call -> control.stopMedia(mediaItemId(call.body())));
         route("PUT", "/live/media", Scope.CONTROL, call -> {
             JsonObject body = call.body();
-            return control.setMedia(Json.optionalDouble(body, "position"), Json.optionalBoolean(body, "loop"));
+            return control.setMedia(mediaItemId(body), Json.optionalDouble(body, "position"), Json.optionalBoolean(body, "loop"));
         });
         route("POST", "/schedule/items/" + ITEM_ID + "/live", Scope.CONTROL,
                 call -> control.goLive(call.match().group(1)));
@@ -234,6 +234,15 @@ final class ApiHandler extends Handler.Abstract {
      * Schedule item ids: "it_12", or "it_12-2" for the second entry of the
      * same displayable.
      */
+    private static String mediaItemId(JsonObject body) {
+        if (!body.has("itemId") || !body.get("itemId").isJsonPrimitive()
+                || !body.get("itemId").getAsJsonPrimitive().isString()
+                || body.get("itemId").getAsString().isBlank()) {
+            throw ApiException.badRequest("\"itemId\" must be a non-empty string");
+        }
+        return body.get("itemId").getAsString();
+    }
+
     private static final String ITEM_ID = "(it_[0-9]+(?:-[0-9]+)?)";
 
     /**
