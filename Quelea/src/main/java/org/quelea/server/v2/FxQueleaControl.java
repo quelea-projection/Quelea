@@ -546,16 +546,48 @@ final class FxQueleaControl implements QueleaControl {
                 throw new IllegalArgumentException("Quelea could not open " + name, ex);
             }
         }
-        Displayable opened = document;
-        return fx.call(() -> {
-            checkRevision(ifRevision);
-            scheduleList().add(switch (kind) {
-                case IMAGE -> new ImageDisplayable(file);
-                case VIDEO -> new VideoDisplayable(file.getAbsolutePath());
-                case DOCUMENT -> opened;
+        return addOpenedLibraryFile(kind, file, document, ifRevision);
+    }
+
+    ScheduleChange addOpenedLibraryFile(MediaLibrary.Kind kind, java.io.File file,
+            Displayable opened, Long ifRevision) {
+        java.util.concurrent.atomic.AtomicBoolean started = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            return fx.call(() -> {
+                started.set(true);
+                ScheduleList schedule = null;
+                try {
+                    checkRevision(ifRevision);
+                    schedule = scheduleList();
+                    schedule.add(switch (kind) {
+                        case IMAGE -> new ImageDisplayable(file);
+                        case VIDEO -> new VideoDisplayable(file.getAbsolutePath());
+                        case DOCUMENT -> opened;
+                    });
+                    return addedLast();
+                } finally {
+                    if (opened != null && (schedule == null || schedule.getItems().stream()
+                            .noneMatch(item -> item.displayable() == opened))) {
+                        opened.dispose();
+                    }
+                }
             });
-            return addedLast();
-        });
+        } catch (FxCall.TimeoutException ex) {
+            if (!ex.started() && opened != null) {
+                opened.dispose();
+            }
+            throw ex;
+        } catch (FxCall.InterruptedCallException ex) {
+            if (!ex.started() && opened != null) {
+                opened.dispose();
+            }
+            throw ex;
+        } catch (RuntimeException ex) {
+            if (!started.get() && opened != null) {
+                opened.dispose();
+            }
+            throw ex;
+        }
     }
 
     @Override

@@ -40,6 +40,72 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
     @Test
+    void rejectedDocumentAdditionDisposesTheOpenedDocument() throws Exception {
+        var disposals = new java.util.concurrent.atomic.AtomicInteger();
+        Displayable opened = (Displayable) java.lang.reflect.Proxy.newProxyInstance(
+                Displayable.class.getClassLoader(), new Class<?>[]{Displayable.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("dispose")) {
+                        disposals.incrementAndGet();
+                    }
+                    return null;
+                });
+        var control = new FxQueleaControl(null, null, null, () -> 5,
+                new FxCall(Runnable::run, () -> true), null);
+        assertThrows(ScheduleConflictException.class, () -> control.addOpenedLibraryFile(
+                MediaLibrary.Kind.DOCUMENT, new java.io.File("test.pptx"), opened, 4L));
+        assertEquals(1, disposals.get());
+    }
+
+    @Test
+    void cancelledDocumentAdditionDisposesTheOpenedDocument() {
+        var disposals = new java.util.concurrent.atomic.AtomicInteger();
+        Displayable opened = (Displayable) java.lang.reflect.Proxy.newProxyInstance(
+                Displayable.class.getClassLoader(), new Class<?>[]{Displayable.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("dispose")) {
+                        disposals.incrementAndGet();
+                    }
+                    return null;
+                });
+        var control = new FxQueleaControl(null, null, null, () -> 5,
+                new FxCall(task -> {}, () -> false), null);
+        assertThrows(FxCall.TimeoutException.class, () -> control.addOpenedLibraryFile(
+                MediaLibrary.Kind.DOCUMENT, new java.io.File("test.pptx"), opened, 5L));
+        assertEquals(1, disposals.get());
+    }
+
+    @Test
+    void documentAcceptedByScheduleIsNotDisposedIfReplyFails() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        try {
+            onFx(() -> {
+                MainPanel main = createMainPanel();
+                var disposals = new java.util.concurrent.atomic.AtomicInteger();
+                WebDisplayable opened = new WebDisplayable("about:blank") {
+                    @Override public void dispose() {
+                        disposals.incrementAndGet();
+                    }
+                };
+                var control = new FxQueleaControl(main, null, null, () -> 5, FxCall.fx(), null);
+                assertThrows(NullPointerException.class, () -> control.addOpenedLibraryFile(
+                        MediaLibrary.Kind.DOCUMENT, new java.io.File("test.pptx"), opened, 5L));
+                assertSame(opened, main.getSchedulePanel().getScheduleList().getItems().getFirst().displayable());
+                assertEquals(0, disposals.get());
+                return null;
+            });
+        } finally {
+            onFx(() -> {
+                QueleaApp.get().setMainWindow(previousWindow);
+                QueleaApp.get().setProjectionWindow(previousProjection);
+                return null;
+            });
+        }
+    }
+
+    @Test
     void navigatingPastEitherEndOfTheScheduleKeepsTheLiveVerse() throws Exception {
         assumeAvailable();
         MainWindow previousWindow = QueleaApp.get().getMainWindow();
