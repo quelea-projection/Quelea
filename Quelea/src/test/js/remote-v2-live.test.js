@@ -18,7 +18,8 @@ function client() {
     const makeList = () => ({ children: [], replaceChildren() { this.children = []; }, append(item) { this.children.push(item); } });
     const list = makeList();
     const drawer = makeList();
-    const elements = new Map([['sections', list], ['schedule', drawer]]);
+    const elements = new Map([['sections', list], ['schedule', drawer],
+      ['notices', makeList()], ['notice-saved', makeList()]]);
     document.getElementById = id => {
       if (!elements.has(id)) elements.set(id, {});
       return elements.get(id);
@@ -38,6 +39,38 @@ function client() {
     async flush() { await new Promise(resolve => setImmediate(resolve)); },
   };
 }
+
+test('notice events and delayed mutation replies cannot restore obsolete notices', async () => {
+  const c = client();
+  c.exec(`loadNotices();
+          handleMessage({ type: 'notices.changed', seq: 1, data: { notices: [{ id: 'nt_2' }] } });
+          requests[0].resolve({ notices: [{ id: 'nt_1', text: 'Old' }], saved: [] });`);
+  await c.flush();
+  assert.equal(c.exec('notices.length'), 0);
+  c.exec(`requests[1].resolve({ notices: [{ id: 'nt_2', text: 'New' }], saved: [] });`);
+  await c.flush();
+  assert.equal(c.exec('notices[0].id'), 'nt_2');
+  c.exec(`removeNotice({ id: 'nt_2' });
+          handleMessage({ type: 'notices.changed', seq: 2, data: { notices: [] } });
+          requests[2].resolve({ notices: [], saved: [] });`);
+  await c.flush();
+  c.exec(`commands[0].resolve({ notices: [{ id: 'nt_1', text: 'Obsolete' }], saved: [] });`);
+  await c.flush();
+  assert.equal(c.exec('notices.length'), 0);
+  c.exec(`requests[3].resolve({ notices: [], saved: [] });`);
+  await c.flush();
+  assert.equal(c.exec('notices.length'), 0);
+});
+
+test('notice reads from an old connection cannot affect the new session', async () => {
+  const c = client();
+  c.exec(`loadNotices(); resetNotices(); loadNotices();
+          requests[1].resolve({ notices: [{ id: 'nt_new', text: 'New' }], saved: [] });`);
+  await c.flush();
+  c.exec(`requests[0].resolve({ notices: [{ id: 'nt_old', text: 'Old' }], saved: [] });`);
+  await c.flush();
+  assert.equal(c.exec('notices[0].id'), 'nt_new');
+});
 
 test('sections only render for the latest request and live item', async () => {
   const c = client();

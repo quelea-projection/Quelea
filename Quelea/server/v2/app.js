@@ -693,6 +693,13 @@ function setupAddTab() {
 // ---- Notices (in the add tab) ------------------------------------------
 
 let notices = [];
+let noticeSession = { version: 0, loading: false, pending: false };
+
+function resetNotices() {
+  noticeSession = { version: 0, loading: false, pending: false };
+  notices = [];
+  renderNotices();
+}
 
 function renderNotices() {
   // The header icon shows how many notices are on screen.
@@ -708,28 +715,42 @@ function renderNotices() {
 }
 
 async function loadNotices() {
-  const result = await run(() => api.get('/notices'));
-  if (!result) return;
-  notices = result.notices;
-  renderNotices();
-  const saved = $('notice-saved');
-  saved.replaceChildren();
-  result.saved.forEach(notice => saved.append(el('button', {
-    type: 'button',
-    onclick: () => {
-      $('notice-text').value = notice.text;
-      $('notice-times').value = [1, 2, 3, 5, 0].includes(notice.times) ? String(notice.times) : '1';
-      $('notice-color').value = notice.color;
-      $('notice-text').focus();
+  const session = noticeSession;
+  session.pending = true;
+  if (session.loading) return;
+  session.loading = true;
+  try {
+    while (session.pending && session === noticeSession) {
+      session.pending = false;
+      const version = session.version;
+      const result = await run(() => api.get('/notices'));
+      if (session !== noticeSession) return;
+      if (!result || version !== session.version) continue;
+      notices = result.notices;
+      renderNotices();
+      const saved = $('notice-saved');
+      saved.replaceChildren();
+      result.saved.forEach(notice => saved.append(el('button', {
+        type: 'button',
+        onclick: () => {
+          $('notice-text').value = notice.text;
+          $('notice-times').value = [1, 2, 3, 5, 0].includes(notice.times) ? String(notice.times) : '1';
+          $('notice-color').value = notice.color;
+          $('notice-text').focus();
+        }
+      }, notice.text)));
     }
-  }, notice.text)));
+  } finally {
+    session.loading = false;
+  }
 }
 
 async function removeNotice(notice) {
+  const session = noticeSession;
   const result = await run(() => api.del('/notices/' + encodeURIComponent(notice.id)));
-  if (result) {
-    notices = result.notices;
-    renderNotices();
+  if (result && session === noticeSession) {
+    session.version++;
+    loadNotices();
   }
 }
 
@@ -738,11 +759,12 @@ function setupNotices() {
     event.preventDefault();
     const text = $('notice-text').value.trim();
     if (!text) return;
+    const session = noticeSession;
     const result = await run(() => api.post('/notices',
       { text, times: Number($('notice-times').value), color: $('notice-color').value }));
-    if (result) {
-      notices = result.notices;
-      renderNotices();
+    if (result && session === noticeSession) {
+      session.version++;
+      loadNotices();
       $('notice-text').value = '';
       toast(t('notice.shown'));
     }
@@ -1015,6 +1037,7 @@ function handleMessage(message) {
     liveEventVersion++;
     live = null;
     resetSchedule(message.data.scheduleRevision);
+    resetNotices();
     applyState(message.data);
     loadSchedule();
     loadNotices();
@@ -1085,8 +1108,8 @@ function handleMessage(message) {
       }
       break;
     case 'notices.changed':
-      notices = data.notices || [];
-      renderNotices();
+      noticeSession.version++;
+      loadNotices();
       break;
     case 'schedule.changed':
       if (!scheduleSession.snapshot || data.revision > scheduleSession.snapshot.revision) {
@@ -1129,6 +1152,7 @@ function signedOut(message) {
   if (ws) ws.close();
   live = sections = null;
   resetSchedule();
+  resetNotices();
   expectedSectionsVersion = null;
   sectionsRequest++;
   liveVersion++;
