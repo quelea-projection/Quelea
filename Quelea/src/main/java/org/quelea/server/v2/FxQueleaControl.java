@@ -306,7 +306,7 @@ final class FxQueleaControl implements QueleaControl {
             // removeCurrentItem also clears live and preview when needed.
             schedule.getSelectionModel().clearSelection();
             schedule.getSelectionModel().select(index);
-            schedule.removeCurrentItem();
+            new org.quelea.windows.main.actionhandlers.RemoveScheduleItemActionHandler().handle(null);
             return new ScheduleChange(itemId, reader.schedule());
         });
     }

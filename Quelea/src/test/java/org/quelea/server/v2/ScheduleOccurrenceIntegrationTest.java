@@ -40,6 +40,47 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
     @Test
+    void remoteRemovalKeepsDesktopSelectionAndPreviewInSync() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        try {
+            onFx(() -> {
+                MainPanel main = createMainPanel();
+                SchedulePanel actualPanel = new SchedulePanel();
+                var field = main.getSchedulePanel().getClass().getDeclaredField("list");
+                field.setAccessible(true);
+                field.set(main.getSchedulePanel(), actualPanel.getScheduleList());
+                ScheduleList list = actualPanel.getScheduleList();
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                LiveReader reader = new LiveReader(main, toolbar, new ItemIds(), () -> 0);
+                FxQueleaControl control = new FxQueleaControl(main, toolbar, reader, () -> 0, FxCall.fx(), null);
+                for (int index : new int[] {0, 1, 2}) {
+                    list.clearSchedule();
+                    list.add(new SongDisplayable.Builder("First", "Author").lyrics("Verse 1\nFirst").get());
+                    list.add(new SongDisplayable.Builder("Second", "Author").lyrics("Verse 1\nSecond").get());
+                    list.add(new SongDisplayable.Builder("Third", "Author").lyrics("Verse 1\nThird").get());
+                    String id = reader.schedule().items().get(index).id();
+                    control.removeItem(id, null);
+                    int expected = Math.min(index, 1);
+                    assertEquals(expected, list.getSelectionModel().getSelectedIndex());
+                    assertTrue(main.getPreviewPanel().showsScheduleItem(list.getItems().get(expected)));
+                    main.getPreviewPanel().goLive();
+                    assertTrue(main.getLivePanel().showsScheduleItem(list.getItems().get(expected)));
+                }
+                return null;
+            });
+        } finally {
+            onFx(() -> {
+                QueleaApp.get().setMainWindow(previousWindow);
+                QueleaApp.get().setProjectionWindow(previousProjection);
+                return null;
+            });
+        }
+    }
+
+    @Test
     void changingDesktopPreviewPublishesScheduleEventWithoutChangingRevision() throws Exception {
         assumeAvailable();
         MainWindow previousWindow = QueleaApp.get().getMainWindow();
@@ -817,6 +858,7 @@ class ScheduleOccurrenceIntegrationTest {
     private static final class TestSchedulePanel extends SchedulePanel {
         private ScheduleList list;
         @Override public ScheduleList getScheduleList() { return list; }
+        @Override public void updateScheduleDisplay() { }
     }
     private static final class TestLivePanel extends LivePanel {
         private IndexedDisplayable item;

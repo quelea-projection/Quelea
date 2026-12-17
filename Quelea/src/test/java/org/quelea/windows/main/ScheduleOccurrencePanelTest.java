@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.quelea.data.GlobalThemeStore;
 import org.quelea.data.Schedule;
 import org.quelea.data.displayable.SongDisplayable;
+import org.quelea.data.displayable.IndexedDisplayable;
 import org.quelea.data.displayable.WebDisplayable;
 import org.quelea.data.displayable.PresentationDisplayable;
 import org.quelea.data.displayable.TextSection;
@@ -472,5 +473,11 @@ class ScheduleOccurrencePanelTest {
     private static final class TestSchedulePanel extends SchedulePanel {
         private ScheduleList list;
         @Override public ScheduleList getScheduleList() { return list; }
+        @Override public void updateScheduleDisplay() {
+            IndexedDisplayable selected = list.getSelectionModel().getSelectedItem();
+            if (selected != null) {
+                QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().setScheduleItem(selected, 0);
+            }
+        }
     }
 }
