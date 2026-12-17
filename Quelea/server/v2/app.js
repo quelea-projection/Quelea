@@ -344,7 +344,7 @@ async function request(method, path, body, raw, tokenOverride) {
     throw command ? new ApiError(0, 'outcome_unknown', t('error.uncertain'))
       : new ApiError(0, 'network', t('error.network'));
   }
-  if (response.status === 401 && token && !tokenOverride && !path.startsWith('/pair')) {
+  if (response.status === 401 && token && token === requestToken && !tokenOverride && !path.startsWith('/pair')) {
     // The token is no longer valid: revoked in Quelea.
     signedOut(t('error.revoked'));
     throw new ApiError(401, 'unauthorized', t('error.revoked'));
@@ -1011,6 +1011,7 @@ function connect() {
   const ws = new WebSocket(url);
   socket = ws;
   ws.onopen = () => {
+    if (socket !== ws) return;
     ws.send(JSON.stringify({ type: 'auth', token }));
     // Browsers cannot send WebSocket pings, so the protocol has its own.
     pingTimer = setInterval(() => {
@@ -1022,9 +1023,9 @@ function connect() {
     if (socket === ws) handleMessage(JSON.parse(event.data));
   };
   ws.onclose = event => {
+    if (socket !== ws) return;
     clearInterval(pingTimer);
     clearTimeout(pongTimer);
-    if (socket !== ws) return;
     socket = null;
     setConnection('offline');
     if (event.code === 4401) {
@@ -1206,8 +1207,9 @@ function setupPairing() {
   $('unpair').onclick = async () => {
     closeDrawer();
     if (!confirm(t('more.unpairConfirm'))) return;
+    const unpairedToken = token;
     const result = await run(() => api.del('/devices/me'));
-    if (result) signedOut('');
+    if (result && token === unpairedToken) signedOut('');
   };
 }
 

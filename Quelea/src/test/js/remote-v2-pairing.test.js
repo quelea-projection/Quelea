@@ -25,6 +25,51 @@ function client() {
   return { context, elements, exec: code => vm.runInContext(code, context) };
 }
 
+test('an old unauthorized response cannot sign out a newly paired browser', async () => {
+  const c = client();
+  c.exec(`let finishOld;
+    showApp = () => {}; showPairing = () => {}; resetNotices = () => {}; resetSchedule = () => {};
+    fetch = url => url.endsWith('/pair')
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ token: 'new' }) })
+      : new Promise(resolve => { finishOld = resolve; });
+    saveToken('old');
+    const pending = api.get('/state').catch(e => e);
+    handleMessage({ type: 'device.revoked' });
+    $('pair-code').value = 'ABC234';`);
+  await c.elements.get('pair-form').onsubmit({ preventDefault() {} });
+  assert.equal(c.exec('token'), 'new');
+  c.exec(`finishOld({ status: 401, ok: false, json: async () => ({ error: { code: 'unauthorized' } }) })`);
+  await c.exec('pending');
+  assert.equal(c.exec('token'), 'new');
+});
+
+test('an old unpair response cannot sign out a newly paired browser', async () => {
+  const c = client();
+  c.exec(`let finishOld;
+    showApp = () => {}; showPairing = () => {}; closeDrawer = () => {};
+    resetNotices = () => {}; resetSchedule = () => {}; const confirm = () => true;
+    fetch = url => url.endsWith('/pair')
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ token: 'new' }) })
+      : new Promise(resolve => { finishOld = resolve; });
+    saveToken('old');`);
+  const unpair = c.elements.get('unpair').onclick();
+  c.exec(`handleMessage({ type: 'device.revoked' }); $('pair-code').value = 'ABC234';`);
+  await c.elements.get('pair-form').onsubmit({ preventDefault() {} });
+  assert.equal(c.exec('token'), 'new');
+  c.exec(`finishOld({ status: 200, ok: true, json: async () => ({ revoked: 'old' }) })`);
+  await unpair;
+  assert.equal(c.exec('token'), 'new');
+});
+
+test('an unauthorized response still signs out its own pairing', async () => {
+  const c = client();
+  c.exec(`showPairing = () => {}; resetNotices = () => {}; resetSchedule = () => {};
+    fetch = async () => ({ status: 401, ok: false });
+    saveToken('current');`);
+  await c.exec("api.get('/state').catch(e => e)");
+  assert.equal(c.exec('token'), null);
+});
+
 test('code pairing reports storage failure and keeps the browser unpaired', async () => {
   const c = client();
   c.exec("$('pair-code').value = 'ABC234'");
