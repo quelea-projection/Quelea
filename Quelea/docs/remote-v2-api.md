@@ -91,7 +91,7 @@ These routes require control scope and return the resulting `LiveState`.
 | `POST /live/section` | `{ "itemId": "it_…", "sectionsVersion": "…", "index": 0 }` selects a section of the named live item. |
 | `POST /schedule/items/{id}/live` | Put an item live. |
 | `PUT /live/screen` | Any of `{ "logo": true, "black": false, "clear": false }`; omitted or null fields are unchanged. |
-| `PUT /recording` | `{ "recording": true }`. |
+| `PUT /recording` | `{ "recording": true }`. Starting without a configured recordings folder returns 409 `recording_path_required`. |
 | `POST /live/media/play`, `POST /live/media/pause`, `POST /live/media/stop` | Supply `{ "itemId": "it_1" }` to control that live video, audio or timer. |
 | `PUT /live/media` | `{ "itemId": "it_1", "position": 0.5, "loop": true }`; position and loop may be omitted. Timers cannot seek or loop. Media commands require the current live item ID and return 409 `live_item_changed` if it has changed. A seek while stopped returns 409 `media_not_seekable` and changes neither position nor loop. |
 | `PUT /live/theme` | `{ "name": "Theme name" }`. |

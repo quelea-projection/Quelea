@@ -262,6 +262,9 @@ final class FxQueleaControl implements QueleaControl {
         return command(() -> {
             boolean current = toolbar.recordingProperty().get();
             if (recording && !current) {
+                if (QueleaProperties.get().getRecordingsPath().isBlank()) {
+                    throw new ApiException(409, "recording_path_required", "Set a recordings folder in Quelea before recording");
+                }
                 toolbar.startRecording();
             } else if (!recording && current) {
                 toolbar.stopRecording();
