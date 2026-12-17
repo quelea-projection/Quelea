@@ -723,7 +723,7 @@ function renderNotices() {
     el('span', {}, notice.text,
       el('small', {}, notice.timesLeft == null ? t('notice.untilRemoved')
         : notice.timesLeft === 1 ? t('notice.leftOne') : t('notice.left', notice.timesLeft))),
-    el('button', { onclick: () => removeNotice(notice) }, t('notice.remove')))));
+    el('button', { type: 'button', onclick: () => removeNotice(notice) }, t('notice.remove')))));
 }
 
 async function loadNotices() {
