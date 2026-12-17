@@ -1164,6 +1164,11 @@ function showApp() {
 
 function signedOut(message) {
   saveToken(null);
+  clearInterval(pingTimer);
+  clearTimeout(pongTimer);
+  clearTimeout(reconnectTimer);
+  clearInterval(mediaPoll);
+  pingTimer = pongTimer = reconnectTimer = mediaPoll = null;
   const ws = socket;
   socket = null;
   if (ws) ws.close();
