@@ -184,7 +184,7 @@ there is no event replay API. Send `{"type":"ping"}` to receive
 | `live.screen` | `logo`, `black`, `clear` |
 | `live.media` | `itemId`, `media` (position is not sent in events) |
 | `live.text` | `text` |
-| `schedule.changed` | `revision`; fetch `/schedule`. |
+| `schedule.changed` | `revision`; fetch `/schedule`. The revision also stays unchanged when only the preview marker changes. |
 | `notices.changed` | `notices`; fetch `/notices` if saved notices are needed. |
 | `recording` | `recording` |
 

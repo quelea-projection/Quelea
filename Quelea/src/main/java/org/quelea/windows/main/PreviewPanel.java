@@ -18,6 +18,8 @@
 package org.quelea.windows.main;
 
 import javafx.application.Platform;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -42,6 +44,15 @@ import org.quelea.windows.style.QueleaIcon;
 public class PreviewPanel extends LivePreviewPanel {
 
     private final Button liveButton;
+    private final List<Runnable> previewListeners = new CopyOnWriteArrayList<>();
+
+    public void addPreviewListener(Runnable listener) {
+        previewListeners.add(listener);
+    }
+
+    private void notifyPreviewListeners() {
+        previewListeners.forEach(Runnable::run);
+    }
 
     /**
      * Create a new preview lyrics panel.
@@ -123,6 +134,7 @@ public class PreviewPanel extends LivePreviewPanel {
                 }
             });
         }
+        notifyPreviewListeners();
     }
 
     /**
@@ -132,5 +144,6 @@ public class PreviewPanel extends LivePreviewPanel {
     public void removeDisplayable() {
         super.removeDisplayable();
         liveButton.setDisable(true);
+        notifyPreviewListeners();
     }
 }

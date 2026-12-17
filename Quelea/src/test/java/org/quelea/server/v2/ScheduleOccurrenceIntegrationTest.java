@@ -40,6 +40,53 @@ import static org.quelea.testutil.FxTestSupport.onFx;
 /** The real schedule and v2 control, with an isolated application shell. */
 class ScheduleOccurrenceIntegrationTest {
     @Test
+    void changingDesktopPreviewPublishesScheduleEventWithoutChangingRevision() throws Exception {
+        assumeAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            RemoteEventBus bus = new RemoteEventBus(executor);
+            CountDownLatch received = new CountDownLatch(1);
+            var events = new CopyOnWriteArrayList<RemoteEvent.ScheduleChanged>();
+            bus.subscribe((sequence, event) -> {
+                if (event instanceof RemoteEvent.ScheduleChanged changed) {
+                    events.add(changed);
+                    received.countDown();
+                }
+            });
+            onFx(() -> {
+                MainPanel main = createMainPanel();
+                ScheduleList schedule = main.getSchedulePanel().getScheduleList();
+                schedule.add(new SongDisplayable.Builder("First", "Author").lyrics("Verse 1\nFirst").get());
+                schedule.add(new SongDisplayable.Builder("Second", "Author").lyrics("Verse 1\nSecond").get());
+                main.getPreviewPanel().setScheduleItem(schedule.getItems().getFirst(), 0);
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                var dialog = new org.quelea.services.notice.NoticeDialog();
+                var watcher = new LiveStateWatcher(main, toolbar, new ItemIds(), bus,
+                        new NoticeReader(dialog, new NoticeIds()));
+                watcher.install();
+                long revision = watcher.scheduleRevision();
+                main.getPreviewPanel().setScheduleItem(schedule.getItems().getLast(), 0);
+                assertEquals(revision, watcher.scheduleRevision());
+                assertFalse(watcher.reader().schedule().items().getFirst().preview());
+                assertTrue(watcher.reader().schedule().items().getLast().preview());
+                return null;
+            });
+            assertTrue(received.await(10, TimeUnit.SECONDS));
+            assertEquals(0, events.getFirst().revision());
+        } finally {
+            executor.shutdownNow();
+            onFx(() -> {
+                QueleaApp.get().setMainWindow(previousWindow);
+                QueleaApp.get().setProjectionWindow(previousProjection);
+                return null;
+            });
+        }
+    }
+
+    @Test
     void rejectedDocumentAdditionDisposesTheOpenedDocument() throws Exception {
         var disposals = new java.util.concurrent.atomic.AtomicInteger();
         Displayable opened = (Displayable) java.lang.reflect.Proxy.newProxyInstance(

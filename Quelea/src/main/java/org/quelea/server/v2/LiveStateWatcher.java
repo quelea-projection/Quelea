@@ -93,6 +93,8 @@ final class LiveStateWatcher {
         installed = true;
         LivePanel lp = mainPanel.getLivePanel();
         lp.addDisplayableListener(this::liveChanged);
+        mainPanel.getPreviewPanel().addPreviewListener(
+                () -> bus.publish(new RemoteEvent.ScheduleChanged(scheduleRevision.get())));
 
         lp.getLyricsPanel().getLyricsList().getSelectionModel().selectedIndexProperty()
                 .addListener((obs, oldIndex, newIndex) -> publishSection());

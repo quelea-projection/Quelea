@@ -288,6 +288,26 @@ test('out-of-order schedule reads keep the highest revision and the latest live 
   assert.equal(c.exec('drawer.children[1].attributes.class'), 'live');
 });
 
+test('preview changes refresh the schedule at the same revision and discard older reads', async () => {
+  const c = client();
+  c.exec(`loadSchedule();
+          const firstPreview = snapshot(2, 'A', 'B');
+          firstPreview.items[0].preview = true;
+          requests[0].resolve(firstPreview);`);
+  await c.flush();
+  c.exec(`loadSchedule();
+          handleMessage({ type: 'schedule.changed', seq: 1, data: { revision: 2 } });
+          requests[1].resolve(firstPreview);`);
+  await c.flush();
+  assert.equal(c.exec('drawer.children[0].attributes.class'), 'preview');
+  c.exec(`const secondPreview = snapshot(2, 'A', 'B');
+          secondPreview.items[1].preview = true;
+          requests[2].resolve(secondPreview);`);
+  await c.flush();
+  assert.equal(c.exec('drawer.children[0].attributes.class'), '');
+  assert.equal(c.exec('drawer.children[1].attributes.class'), 'preview');
+});
+
 test('schedule reads, adds and moves use the server revision regardless of request order', async () => {
   const c = client();
   c.exec(`loadSchedule(); requests[0].resolve(snapshot(1, 'A', 'B'))`);

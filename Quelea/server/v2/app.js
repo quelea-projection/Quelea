@@ -587,7 +587,7 @@ function setupLiveTab() {
 // ---- Schedule tab ------------------------------------------------------
 
 function newScheduleSession(minRevision = 0) {
-  return { snapshot: null, minRevision, requested: 0, appliedRequest: 0 };
+  return { snapshot: null, minRevision, requested: 0, appliedRequest: 0, minRequest: 0 };
 }
 
 function resetSchedule(revision) {
@@ -603,7 +603,7 @@ async function updateSchedule(response) {
   // Edits return the snapshot inside a ScheduleChange. Live and preview markers
   // can change at the same revision, so break ties by request order.
   const snapshot = result.schedule ?? result;
-  if (snapshot.revision >= session.minRevision
+  if (requestId >= session.minRequest && snapshot.revision >= session.minRevision
       && (snapshot.revision !== session.snapshot?.revision || requestId > session.appliedRequest)) {
     session.snapshot = snapshot;
     session.minRevision = snapshot.revision;
@@ -1112,10 +1112,9 @@ function handleMessage(message) {
       loadNotices();
       break;
     case 'schedule.changed':
-      if (!scheduleSession.snapshot || data.revision > scheduleSession.snapshot.revision) {
-        scheduleSession.minRevision = Math.max(scheduleSession.minRevision, data.revision);
-        loadSchedule();
-      }
+      scheduleSession.minRevision = Math.max(scheduleSession.minRevision, data.revision);
+      scheduleSession.minRequest = scheduleSession.requested + 1;
+      loadSchedule();
       break;
     default:
       // Unknown events from newer Quelea versions are ignored.
