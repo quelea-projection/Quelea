@@ -47,3 +47,90 @@ test('approval storage failure stops polling without saving a token', async () =
   assert.equal(c.elements.get('pair-waiting').hidden, true);
   assert.equal(c.exec('token'), null);
 });
+
+test('an approval request blocks code pairing until cancellation completes', async () => {
+  const c = client();
+  c.exec(`const calls = [];
+    let finishCreate, finishCancel;
+    request = (method, path) => {
+      calls.push(method + ' ' + path);
+      if (method === 'POST' && path === '/pair/requests') return new Promise(r => { finishCreate = r; });
+      if (method === 'DELETE') return new Promise(r => { finishCancel = r; });
+      throw new Error('Unexpected request');
+    };
+    $('pair-code').value = 'ABC234';`);
+  const create = c.elements.get('pair-ask').onclick();
+  await c.elements.get('pair-form').onsubmit({ preventDefault() {} });
+  await c.elements.get('pair-ask').onclick();
+  assert.deepEqual(Array.from(c.exec('calls')), ['POST /pair/requests']);
+  assert.equal(c.elements.get('pair-submit').disabled, true);
+  c.exec("finishCreate({ id: 'request1', expiresIn: 60 })");
+  await create;
+  await c.elements.get('pair-form').onsubmit({ preventDefault() {} });
+  const cancel = c.elements.get('pair-ask-cancel').onclick();
+  await c.elements.get('pair-form').onsubmit({ preventDefault() {} });
+  assert.deepEqual(Array.from(c.exec('calls')), ['POST /pair/requests', 'DELETE /pair/requests/request1']);
+  c.exec('finishCancel({})');
+  await cancel;
+  assert.equal(c.elements.get('pair-submit').disabled, false);
+  assert.equal(c.exec('pairRequest'), null);
+});
+
+test('code pairing blocks duplicate submissions and approval requests', async () => {
+  const c = client();
+  c.exec(`const calls = [];
+    let finishCode;
+    request = (method, path) => {
+      calls.push(method + ' ' + path);
+      return new Promise(r => { finishCode = r; });
+    };
+    showApp = () => {};
+    $('pair-code').value = 'ABC234';`);
+  const submit = c.elements.get('pair-form').onsubmit({ preventDefault() {} });
+  await c.elements.get('pair-form').onsubmit({ preventDefault() {} });
+  await c.elements.get('pair-ask').onclick();
+  assert.deepEqual(Array.from(c.exec('calls')), ['POST /pair']);
+  c.exec("finishCode({ token: 'code-token' })");
+  await submit;
+  assert.equal(c.exec('token'), 'code-token');
+});
+
+test('failed cancellation keeps the request active so it can be retried', async () => {
+  const c = client();
+  c.exec(`let attempts = 0;
+    request = async method => {
+      if (method === 'POST') return { id: 'request1', expiresIn: 60 };
+      if (++attempts === 1) throw new ApiError(503, 'revocation_not_saved', 'failed');
+      return {};
+    };`);
+  await c.elements.get('pair-ask').onclick();
+  await c.elements.get('pair-ask-cancel').onclick();
+  assert.equal(c.exec('pairRequest.id'), 'request1');
+  assert.equal(c.elements.get('pair-submit').disabled, true);
+  await c.elements.get('pair-ask-cancel').onclick();
+  assert.equal(c.exec('pairRequest'), null);
+  assert.equal(c.elements.get('pair-submit').disabled, false);
+});
+
+test('cancellation is unavailable while an approval poll is in flight', async () => {
+  const c = client();
+  c.exec(`const calls = [];
+    let finishPoll;
+    request = (method, path) => {
+      calls.push(method);
+      if (method === 'POST') return Promise.resolve({ id: 'request1', expiresIn: 60 });
+      if (method === 'GET') return new Promise(r => { finishPoll = r; });
+      return Promise.resolve({});
+    };`);
+  await c.elements.get('pair-ask').onclick();
+  await c.context.timer();
+  const poll = c.context.timer();
+  assert.equal(c.elements.get('pair-ask-cancel').disabled, true);
+  await c.elements.get('pair-ask-cancel').onclick();
+  assert.deepEqual(Array.from(c.exec('calls')), ['POST', 'GET']);
+  c.exec("finishPoll({ status: 'pending' })");
+  await poll;
+  assert.equal(c.elements.get('pair-ask-cancel').disabled, false);
+  await c.elements.get('pair-ask-cancel').onclick();
+  assert.deepEqual(Array.from(c.exec('calls')), ['POST', 'GET', 'DELETE']);
+});

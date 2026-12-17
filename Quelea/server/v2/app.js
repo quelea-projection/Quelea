@@ -1174,12 +1174,15 @@ function setupPairing() {
   $('pair-name').value = t('pair.defaultName');
   $('pair-form').onsubmit = async event => {
     event.preventDefault();
+    if (pairingBusy || pairRequest) return;
     const code = $('pair-code').value.trim();
     if (!code) {
       $('pair-error').textContent = t('pair.needSecret');
       return;
     }
     const body = { name: $('pair-name').value.trim() || t('pair.defaultName'), platform: 'web', code };
+    pairingBusy = true;
+    updatePairingControls();
     try {
       const paired = await request('POST', '/pair', body);
       saveToken(paired.token);
@@ -1187,6 +1190,9 @@ function setupPairing() {
       showApp();
     } catch (e) {
       $('pair-error').textContent = e.code === 'pairing_not_saved' ? t('pair.storageCodeError') : e.message;
+    } finally {
+      pairingBusy = false;
+      updatePairingControls();
     }
   };
   setupPairRequest();
@@ -1200,23 +1206,47 @@ function setupPairing() {
 
 // Ask to pair; someone allows it in Quelea.
 let pairRequest = null;
+let pairingBusy = false;
+
+function updatePairingControls() {
+  $('pair-ask').disabled = pairingBusy || !!pairRequest;
+  $('pair-code').disabled = pairingBusy || !!pairRequest;
+  $('pair-submit').disabled = pairingBusy || !!pairRequest;
+  $('pair-ask-cancel').disabled = !!pairRequest && !!(pairRequest.checking || pairRequest.cancelling);
+}
 
 function setupPairRequest() {
   const waiting = $('pair-waiting');
-  const stop = (message, cancel) => {
+  const stop = async (message, cancel, leaving = false) => {
     if (!pairRequest) return;
-    clearInterval(pairRequest.timer);
-    if (cancel) request('DELETE', '/pair/requests/' + encodeURIComponent(pairRequest.id)).catch(e => {
-      if (e.code === 'revocation_not_saved') $('pair-error').textContent = t('pair.cancelFailed');
-    });
+    const current = pairRequest;
+    if (current.cancelling || (cancel && current.checking && !leaving)) return;
+    if (cancel) {
+      current.cancelling = true;
+      updatePairingControls();
+      try {
+        await request('DELETE', '/pair/requests/' + encodeURIComponent(current.id));
+      } catch (e) {
+        current.cancelling = false;
+        updatePairingControls();
+        $('pair-error').textContent = e.code === 'revocation_not_saved' ? t('pair.cancelFailed') : e.message;
+        return;
+      }
+    }
+    if (pairRequest !== current) return;
+    clearInterval(current.timer);
     pairRequest = null;
     waiting.hidden = true;
     $('pair-ask').hidden = false;
+    updatePairingControls();
     if (message !== undefined) $('pair-error').textContent = message;
   };
   const show = () => { $('pair-waiting-text').textContent = t('pair.waiting').replace('$1', pairRequest.left); };
   $('pair-ask-cancel').onclick = () => stop('', true);
   $('pair-ask').onclick = async () => {
+    if (pairingBusy || pairRequest) return;
+    pairingBusy = true;
+    updatePairingControls();
     $('pair-error').textContent = '';
     const body = { name: $('pair-name').value.trim() || t('pair.defaultName'), platform: 'web' };
     let created;
@@ -1224,20 +1254,25 @@ function setupPairRequest() {
       created = await request('POST', '/pair/requests', body);
     } catch (e) {
       $('pair-error').textContent = e.code === 'busy' ? t('pair.busy') : e.code === 'locked' ? t('pair.locked') : e.message;
+      pairingBusy = false;
+      updatePairingControls();
       return;
     }
     pairRequest = { id: created.id, left: created.expiresIn, ticks: 0, checking: false };
+    pairingBusy = false;
+    updatePairingControls();
     $('pair-ask').hidden = true;
     waiting.hidden = false;
     show();
     pairRequest.timer = setInterval(async () => {
       const current = pairRequest;
-      if (!current) return;
+      if (!current || current.cancelling) return;
       current.left = Math.max(0, current.left - 1);
       show();
       // Ask every other second.
       if (++current.ticks % 2 || current.checking) return;
       current.checking = true;
+      updatePairingControls();
       try {
         const answer = await request('GET', '/pair/requests/' + encodeURIComponent(current.id));
         if (pairRequest !== current) return;
@@ -1256,10 +1291,11 @@ function setupPairRequest() {
         // A dropped answer: ask again in a moment.
       } finally {
         current.checking = false;
+        updatePairingControls();
       }
     }, 1000);
   };
-  window.addEventListener('pagehide', () => stop(undefined, true));
+  window.addEventListener('pagehide', () => stop(undefined, true, true));
 }
 
 // ---- Start -------------------------------------------------------------
