@@ -203,7 +203,7 @@ final class ApiHandler extends Handler.Abstract {
             return control.addNotice(new Notices.Request(Json.optionalString(body, "text"),
                     times == null ? 1 : times, Json.optionalString(body, "color")));
         });
-        route("DELETE", "/notices/(nt_[0-9]+)", Scope.CONTROL,
+        route("DELETE", "/notices/(nt_[0-9]+(?:-[0-9]+)?)", Scope.CONTROL,
                 call -> control.removeNotice(call.match().group(1)));
         if (config.publicEnabled()) {
             route("GET", "/public/live", null, call -> control.getPublicLive());
@@ -231,8 +231,7 @@ final class ApiHandler extends Handler.Abstract {
     }
 
     /**
-     * Schedule item ids: "it_12", or "it_12-2" for the second entry of the
-     * same displayable.
+     * Validate the item ID supplied with a media command.
      */
     private static String mediaItemId(JsonObject body) {
         if (!body.has("itemId") || !body.get("itemId").isJsonPrimitive()

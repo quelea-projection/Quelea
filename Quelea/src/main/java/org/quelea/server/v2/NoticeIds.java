@@ -25,17 +25,18 @@ import java.util.Set;
 import org.quelea.services.notice.Notice;
 
 /**
- * Gives each notice being shown a stable id ("nt_1", "nt_2" …) for as long
+ * Gives each notice being shown a stable, session-specific id for as long
  * as it is shown. Like {@link ItemIds}, ids follow the object, not its text:
  * two notices with the same text get different ids.
  */
 final class NoticeIds {
 
     private final Map<Notice, String> ids = new IdentityHashMap<>();
+    private final String prefix = "nt_" + new java.math.BigInteger(java.util.UUID.randomUUID().toString().replace("-", ""), 16) + "-";
     private long next = 1;
 
     synchronized String idFor(Notice notice) {
-        return ids.computeIfAbsent(notice, n -> "nt_" + next++);
+        return ids.computeIfAbsent(notice, n -> prefix + next++);
     }
 
     synchronized Notice find(String id) {

@@ -40,6 +40,7 @@ public final class ItemIds {
 
     private final Map<Displayable, String> ids = new IdentityHashMap<>();
     private final Map<UUID, String> occurrences = new HashMap<>();
+    private final String prefix = "it_" + new java.math.BigInteger(UUID.randomUUID().toString().replace("-", ""), 16) + "-";
     private long next = 1;
 
     /**
@@ -54,7 +55,7 @@ public final class ItemIds {
         }
         String id = ids.get(displayable);
         if (id == null) {
-            id = "it_" + next++;
+            id = prefix + next++;
             ids.put(displayable, id);
         }
         return id;
@@ -63,7 +64,7 @@ public final class ItemIds {
     /** Return the stable ID for a schedule occurrence. */
     public synchronized String idForOccurrence(IndexedDisplayable item) {
         if (item == null) return null;
-        return occurrences.computeIfAbsent(item.occurrenceId(), ignored -> "it_" + next++);
+        return occurrences.computeIfAbsent(item.occurrenceId(), ignored -> prefix + next++);
     }
 
     /** Forget removed occurrences once the schedule has finished changing. */

@@ -12,6 +12,28 @@ import org.junit.jupiter.api.Test;
 class ItemIdsTest {
 
     @Test
+    void idsFromDifferentSessionsCannotAddressEachOthersItems() {
+        FakeDisplayable song = new FakeDisplayable("Song");
+        ItemIds first = new ItemIds();
+        ItemIds second = new ItemIds();
+        String oldId = first.idForOccurrence(new IndexedDisplayable(song, 0));
+        String newId = second.idForOccurrence(new IndexedDisplayable(song, 0));
+        assertNotEquals(oldId, newId);
+        assertNull(second.find(oldId));
+    }
+
+    @Test
+    void noticesFromDifferentSessionsHaveDifferentIds() {
+        var notice = new org.quelea.services.notice.Notice("Notice", 1, null, null);
+        NoticeIds first = new NoticeIds();
+        NoticeIds second = new NoticeIds();
+        String oldId = first.idFor(notice);
+        String newId = second.idFor(notice);
+        assertNotEquals(oldId, newId);
+        assertNull(second.find(oldId));
+    }
+
+    @Test
     void sameDisplayableKeepsItsId() {
         ItemIds ids = new ItemIds();
         FakeDisplayable song = new FakeDisplayable("Amazing Grace");

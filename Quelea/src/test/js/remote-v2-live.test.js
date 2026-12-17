@@ -40,6 +40,17 @@ function client() {
   };
 }
 
+test('controls are unavailable until a connection is ready and after it closes', () => {
+  const c = client();
+  c.exec(`$('conn').dataset = {};
+          setConnection('connecting');`);
+  assert.equal(c.exec("$('app-view').inert && $('drawer').inert"), true);
+  c.exec("setConnection('online')");
+  assert.equal(c.exec("$('app-view').inert || $('drawer').inert"), false);
+  c.exec("setConnection('offline')");
+  assert.equal(c.exec("$('app-view').inert && $('drawer').inert"), true);
+});
+
 test('a seek started on a previous live item is discarded', () => {
   const c = client();
   c.exec(`setupLiveTab();

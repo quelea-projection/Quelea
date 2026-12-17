@@ -999,6 +999,8 @@ function setConnection(state) {
   const dot = $('conn');
   dot.dataset.state = state;
   dot.title = t('conn.' + state);
+  $('app-view').inert = state !== 'online';
+  $('drawer').inert = state !== 'online';
 }
 
 function connect() {
@@ -1016,7 +1018,9 @@ function connect() {
       pongTimer = setTimeout(() => ws.close(), 10000);
     }, 20000);
   };
-  ws.onmessage = event => handleMessage(JSON.parse(event.data));
+  ws.onmessage = event => {
+    if (socket === ws) handleMessage(JSON.parse(event.data));
+  };
   ws.onclose = event => {
     clearInterval(pingTimer);
     clearTimeout(pongTimer);
