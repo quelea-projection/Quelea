@@ -678,7 +678,7 @@ function setupAddTab() {
     if (songs.length === 0) list.append(el('li', {}, el('span', { class: 'muted' }, t('add.noSongs'))));
     songs.forEach(song => list.append(el('li', {},
       el('span', {}, song.title, song.author ? el('small', {}, song.author) : null),
-      el('button', { onclick: () => addToSchedule({ songId: song.id }) }, t('add.add')))));
+      el('button', { type: 'button', onclick: () => addToSchedule({ songId: song.id }) }, t('add.add')))));
   };
 
   $('bible-form').onsubmit = async event => {
