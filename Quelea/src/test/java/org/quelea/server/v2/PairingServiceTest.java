@@ -222,6 +222,8 @@ class PairingServiceTest {
         Files.createDirectory(obstruction);
         assertThrows(DeviceRegistry.PersistenceException.class, () -> pairing.cancel(request.id()));
         assertTrue(registry.authenticate(device.token()).isPresent());
+        assertEquals(PairingService.RequestState.CANCEL_FAILED, pairing.requestStatus(request.id()).state());
+        assertNull(pairing.requestStatus(request.id()).paired());
         Files.delete(obstruction);
         pairing.cancel(request.id());
         assertTrue(registry.authenticate(device.token()).isEmpty());

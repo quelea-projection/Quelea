@@ -324,9 +324,10 @@ function saveToken(value) {
   } catch (e) { /* storage blocked: the token lives until the page is closed */ }
 }
 
-async function request(method, path, body, raw) {
+async function request(method, path, body, raw, tokenOverride) {
   const headers = {};
-  if (token) headers.Authorization = 'Bearer ' + token;
+  const requestToken = tokenOverride || token;
+  if (requestToken) headers.Authorization = 'Bearer ' + requestToken;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const command = token && method !== 'GET' && !path.startsWith('/pair') && path !== '/devices/me';
   if (command && globalThis.crypto && globalThis.crypto.getRandomValues) {
@@ -343,7 +344,7 @@ async function request(method, path, body, raw) {
     throw command ? new ApiError(0, 'outcome_unknown', t('error.uncertain'))
       : new ApiError(0, 'network', t('error.network'));
   }
-  if (response.status === 401 && token && !path.startsWith('/pair')) {
+  if (response.status === 401 && token && !tokenOverride && !path.startsWith('/pair')) {
     // The token is no longer valid: revoked in Quelea.
     signedOut(t('error.revoked'));
     throw new ApiError(401, 'unauthorized', t('error.revoked'));
@@ -1224,10 +1225,16 @@ function setupPairRequest() {
     const current = pairRequest;
     if (current.cancelling || (cancel && current.checking && !leaving)) return;
     if (cancel) {
+      current.cancelRequested = true;
       current.cancelling = true;
       updatePairingControls();
       try {
-        await request('DELETE', '/pair/requests/' + encodeURIComponent(current.id));
+        if (current.pollDone) await current.pollDone;
+        if (current.claimedToken) {
+          await request('DELETE', '/devices/me', undefined, false, current.claimedToken);
+        } else {
+          await request('DELETE', '/pair/requests/' + encodeURIComponent(current.id));
+        }
       } catch (e) {
         current.cancelling = false;
         updatePairingControls();
@@ -1268,16 +1275,21 @@ function setupPairRequest() {
     show();
     pairRequest.timer = setInterval(async () => {
       const current = pairRequest;
-      if (!current || current.cancelling) return;
+      if (!current || current.cancelRequested) return;
       current.left = Math.max(0, current.left - 1);
       show();
       // Ask every other second.
       if (++current.ticks % 2 || current.checking) return;
       current.checking = true;
+      current.pollDone = new Promise(resolve => { current.finishPoll = resolve; });
       updatePairingControls();
       try {
         const answer = await request('GET', '/pair/requests/' + encodeURIComponent(current.id));
         if (pairRequest !== current) return;
+        if (current.cancelRequested) {
+          if (answer.status === 'approved' && answer.device) current.claimedToken = answer.device.token;
+          return;
+        }
         if (answer.status === 'approved' && answer.device) {
           stop('');
           saveToken(answer.device.token);
@@ -1288,11 +1300,16 @@ function setupPairRequest() {
           stop(t('pair.expired'));
         } else if (answer.status === 'storage_error') {
           stop(t('pair.storageError'));
+        } else if (answer.status === 'cancel_failed') {
+          current.cancelRequested = true;
+          $('pair-error').textContent = t('pair.cancelFailed');
         }
       } catch (e) {
         // A dropped answer: ask again in a moment.
       } finally {
         current.checking = false;
+        current.finishPoll();
+        current.pollDone = null;
         updatePairingControls();
       }
     }, 1000);

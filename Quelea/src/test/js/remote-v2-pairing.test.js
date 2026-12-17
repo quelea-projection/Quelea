@@ -14,7 +14,7 @@ function client() {
         return elements.get(id);
       },
     },
-    window: { addEventListener() {} },
+    window: { addEventListener(name, callback) { context[name] = callback; } },
     navigator: { language: 'en' },
     localStorage: { getItem() { return null; } },
     setInterval(callback) { context.timer = callback; return 1; },
@@ -107,9 +107,35 @@ test('failed cancellation keeps the request active so it can be retried', async 
   await c.elements.get('pair-ask-cancel').onclick();
   assert.equal(c.exec('pairRequest.id'), 'request1');
   assert.equal(c.elements.get('pair-submit').disabled, true);
+  await c.context.timer();
+  await c.context.timer();
+  assert.equal(c.exec('attempts'), 1, 'no polling after cancellation fails');
   await c.elements.get('pair-ask-cancel').onclick();
   assert.equal(c.exec('pairRequest'), null);
   assert.equal(c.elements.get('pair-submit').disabled, false);
+});
+
+test('leaving during an approval poll revokes a claimed token without signing in', async () => {
+  const c = client();
+  c.exec(`const calls = [];
+    let finishPoll, shown = 0;
+    showApp = () => { shown++; };
+    request = (method, path, body, raw, tokenOverride) => {
+      calls.push([method, path, tokenOverride]);
+      if (method === 'POST') return Promise.resolve({ id: 'request1', expiresIn: 60 });
+      if (method === 'GET') return new Promise(resolve => { finishPoll = resolve; });
+      return Promise.resolve({});
+    };`);
+  await c.elements.get('pair-ask').onclick();
+  await c.context.timer();
+  const poll = c.context.timer();
+  const leave = c.context.pagehide();
+  c.exec("finishPoll({ status: 'approved', device: { token: 'claimed-token' } })");
+  await poll;
+  await leave;
+  assert.equal(c.exec('shown'), 0);
+  assert.equal(c.exec('token'), null);
+  assert.deepEqual(Array.from(c.exec('calls[2]')), ['DELETE', '/devices/me', 'claimed-token']);
 });
 
 test('cancellation is unavailable while an approval poll is in flight', async () => {

@@ -25,9 +25,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -123,7 +125,7 @@ public final class PairingService {
      * Where a request stands.
      */
     public enum RequestState {
-        PENDING, APPROVED, DENIED, EXPIRED, STORAGE_ERROR
+        PENDING, APPROVED, DENIED, EXPIRED, STORAGE_ERROR, CANCEL_FAILED
     }
 
     /**
@@ -151,6 +153,7 @@ public final class PairingService {
      * Answers not yet picked up by their device, by request id.
      */
     private final Map<String, RequestStatus> answers = new HashMap<>();
+    private final Set<String> cancelledAnswers = new HashSet<>();
     private final Map<String, Instant> answerExpiry = new HashMap<>();
     private final Map<String, Instant> deniedUntil = new HashMap<>();
 
@@ -353,12 +356,14 @@ public final class PairingService {
         }
         RequestStatus answer = answers.get(id);
         if (answer != null && answer.state() == RequestState.APPROVED) {
+            cancelledAnswers.add(id);
             // Retain the answer if saving the revocation fails. A later
             // cancellation can then retry, and a poll cannot collect the
             // token while revocation is being saved.
             registry.revoke(answer.paired().deviceId());
         }
         answers.remove(id);
+        cancelledAnswers.remove(id);
         answerExpiry.remove(id);
     }
 
@@ -373,6 +378,9 @@ public final class PairingService {
      */
     public synchronized RequestStatus requestStatus(String id) {
         prune(clock.instant());
+        if (cancelledAnswers.contains(id)) {
+            return new RequestStatus(RequestState.CANCEL_FAILED, null);
+        }
         if ((pending != null && pending.id().equals(id))
                 || (approving != null && !approvalCancelled && approving.id().equals(id))) {
             return new RequestStatus(RequestState.PENDING, null);
@@ -434,6 +442,7 @@ public final class PairingService {
             boolean old = !now.isBefore(entry.getValue());
             if (old) {
                 answers.remove(entry.getKey());
+                cancelledAnswers.remove(entry.getKey());
             }
             return old;
         });
