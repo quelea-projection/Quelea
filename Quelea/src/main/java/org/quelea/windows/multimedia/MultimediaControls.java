@@ -345,6 +345,16 @@ public class MultimediaControls extends StackPane {
         return posSlider.getValue();
     }
 
+    /** @return whether playback has started and the position can be changed. */
+    public boolean isSeekable() {
+        return !posSlider.isDisabled();
+    }
+
+    /** @return whether the position slider is disabled. */
+    public ReadOnlyBooleanProperty seekDisabledProperty() {
+        return posSlider.disabledProperty();
+    }
+
     /**
      * Jump to a position, as dragging the position slider does.
      *

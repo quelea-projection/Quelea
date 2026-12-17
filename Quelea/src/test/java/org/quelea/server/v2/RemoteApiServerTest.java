@@ -502,7 +502,14 @@ class RemoteApiServerTest {
                 "a song cannot play");
         assertTrue(json(send("GET", "/api/v2/state", VIEW_TOKEN, null)).get("media").isJsonNull());
 
-        control.media = new LiveState.Media("video", false, false, 0.0);
+        control.media = new LiveState.Media("video", false, false, 0.0, false);
+        HttpResponse<String> stoppedSeek = send("PUT", "/api/v2/live/media", CONTROL_TOKEN,
+                "{\"itemId\":\"it_1\",\"position\":0.75,\"loop\":true}");
+        assertEquals(409, stoppedSeek.statusCode());
+        assertEquals("media_not_seekable", errorCode(stoppedSeek));
+        assertFalse(control.media.seekable());
+        assertFalse(control.media.loop(), "a rejected seek must not change loop");
+        assertEquals(0.0, control.media.position());
         for (String action : List.of("play", "pause", "stop")) {
             assertEquals(400, send("POST", "/api/v2/live/media/" + action, CONTROL_TOKEN, "{}").statusCode());
             HttpResponse<String> stale = send("POST", "/api/v2/live/media/" + action, CONTROL_TOKEN,
@@ -516,6 +523,7 @@ class RemoteApiServerTest {
         JsonObject media = json(send("POST", "/api/v2/live/media/play", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}")).getAsJsonObject("media");
         assertEquals("video", media.get("kind").getAsString());
         assertTrue(media.get("playing").getAsBoolean());
+        assertTrue(media.get("seekable").getAsBoolean());
 
         media = json(send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"position\":0.25,\"loop\":true}"))
                 .getAsJsonObject("media");
@@ -526,14 +534,18 @@ class RemoteApiServerTest {
 
         assertFalse(json(send("POST", "/api/v2/live/media/pause", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}"))
                 .getAsJsonObject("media").get("playing").getAsBoolean());
+        assertEquals(200, send("PUT", "/api/v2/live/media", CONTROL_TOKEN,
+                "{\"itemId\":\"it_1\",\"position\":0.5}").statusCode(), "paused playback can seek");
         assertEquals(0.0, json(send("POST", "/api/v2/live/media/stop", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}"))
                 .getAsJsonObject("media").get("position").getAsDouble());
+        assertEquals("media_not_seekable", errorCode(send("PUT", "/api/v2/live/media", CONTROL_TOKEN,
+                "{\"itemId\":\"it_1\",\"position\":0.75}")));
         assertEquals(403, send("POST", "/api/v2/live/media/play", VIEW_TOKEN, null).statusCode());
     }
 
     @Test
     void timersPlayButCannotJump() throws Exception {
-        control.media = new LiveState.Media("timer", true, null, null);
+        control.media = new LiveState.Media("timer", true, null, null, false);
         assertFalse(json(send("POST", "/api/v2/live/media/pause", CONTROL_TOKEN, "{\"itemId\":\"it_1\"}"))
                 .getAsJsonObject("media").get("playing").getAsBoolean());
         assertEquals(400, send("PUT", "/api/v2/live/media", CONTROL_TOKEN, "{\"itemId\":\"it_1\",\"loop\":true}").statusCode());
@@ -820,7 +832,7 @@ class RemoteApiServerTest {
     void mediaChangesAreSentAsEvents() throws Exception {
         Connection c = connectAndAuth(VIEW_TOKEN);
         assertEquals("snapshot", c.recorder().next().get("type").getAsString());
-        bus.publish(new RemoteEvent.MediaChanged("it_2", new LiveState.Media("audio", true, false, null)));
+        bus.publish(new RemoteEvent.MediaChanged("it_2", new LiveState.Media("audio", true, false, null, true)));
         JsonObject event = c.recorder().next();
         assertEquals("live.media", event.get("type").getAsString());
         assertEquals("it_2", event.getAsJsonObject("data").get("itemId").getAsString());

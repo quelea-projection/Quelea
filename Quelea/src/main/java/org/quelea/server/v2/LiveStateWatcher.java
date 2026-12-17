@@ -123,8 +123,10 @@ final class LiveStateWatcher {
         // other caller safe and folds a reset plus a new item into one event.
         ChangeListener<Boolean> mediaListener = (obs, oldValue, newValue) -> scheduleMedia();
         lp.getVideoPanel().getControls().playingProperty().addListener(mediaListener);
+        lp.getVideoPanel().getControls().seekDisabledProperty().addListener(mediaListener);
         lp.getVideoPanel().getControls().loopProperty().addListener(mediaListener);
         lp.getAudioPanel().getControls().playingProperty().addListener(mediaListener);
+        lp.getAudioPanel().getControls().seekDisabledProperty().addListener(mediaListener);
         lp.getAudioPanel().getControls().loopProperty().addListener(mediaListener);
         lp.getTimerPanel().runningProperty().addListener(mediaListener);
 
@@ -155,7 +157,7 @@ final class LiveStateWatcher {
         LiveState.Media media = reader.media();
         RemoteEvent.MediaChanged event = new RemoteEvent.MediaChanged(
                 reader.liveItemId(),
-                media == null ? null : new LiveState.Media(media.kind(), media.playing(), media.loop(), null));
+                media == null ? null : new LiveState.Media(media.kind(), media.playing(), media.loop(), null, media.seekable()));
         if (!event.equals(lastMedia)) {
             lastMedia = event;
             bus.publish(event);

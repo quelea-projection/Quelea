@@ -684,6 +684,9 @@ final class FxQueleaControl implements QueleaControl {
                 throw new IllegalArgumentException("A timer cannot jump or loop");
             }
             MultimediaControls controls = liveControls();
+            if (position != null && !controls.isSeekable()) {
+                throw new ApiException(409, "media_not_seekable", "The media must be started before seeking");
+            }
             if (loop != null && loop != controls.loopProperty().get()) {
                 controls.setLoop(loop);
             }

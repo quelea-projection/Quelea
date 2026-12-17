@@ -49,7 +49,7 @@ final class FakeQueleaControl implements QueleaControl {
     public LiveState playMedia(String itemId) {
         requireMediaItem(itemId);
         LiveState.Media m = requireMedia();
-        media = new LiveState.Media(m.kind(), true, m.loop(), m.position());
+        media = new LiveState.Media(m.kind(), true, m.loop(), m.position(), !"timer".equals(m.kind()));
         return getState();
     }
 
@@ -57,7 +57,7 @@ final class FakeQueleaControl implements QueleaControl {
     public LiveState pauseMedia(String itemId) {
         requireMediaItem(itemId);
         LiveState.Media m = requireMedia();
-        media = new LiveState.Media(m.kind(), false, m.loop(), m.position());
+        media = new LiveState.Media(m.kind(), false, m.loop(), m.position(), m.seekable());
         return getState();
     }
 
@@ -65,7 +65,7 @@ final class FakeQueleaControl implements QueleaControl {
     public LiveState stopMedia(String itemId) {
         requireMediaItem(itemId);
         LiveState.Media m = requireMedia();
-        media = new LiveState.Media(m.kind(), false, m.loop(), m.position() == null ? null : 0.0);
+        media = new LiveState.Media(m.kind(), false, m.loop(), m.position() == null ? null : 0.0, false);
         return getState();
     }
 
@@ -79,8 +79,11 @@ final class FakeQueleaControl implements QueleaControl {
         if ("timer".equals(m.kind())) {
             throw new IllegalArgumentException("A timer cannot jump or loop");
         }
+        if (position != null && !m.seekable()) {
+            throw new ApiException(409, "media_not_seekable", "The media must be started before seeking");
+        }
         media = new LiveState.Media(m.kind(), m.playing(), loop == null ? m.loop() : loop,
-                position == null ? m.position() : position);
+                position == null ? m.position() : position, m.seekable());
         return getState();
     }
 

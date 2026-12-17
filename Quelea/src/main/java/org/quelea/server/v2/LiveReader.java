@@ -86,7 +86,7 @@ final class LiveReader {
             return multimedia("audio", lp.getAudioPanel().getControls());
         }
         if (d instanceof TimerDisplayable) {
-            return new LiveState.Media("timer", lp.getTimerPanel().runningProperty().get(), null, null);
+            return new LiveState.Media("timer", lp.getTimerPanel().runningProperty().get(), null, null, false);
         }
         return null;
     }
@@ -95,7 +95,8 @@ final class LiveReader {
         // The slider's value, not a query to the player: asking GStreamer
         // from the FX thread can hang Quelea (see VidDisplay).
         double position = Math.round(controls.getPosition() * 1000) / 1000.0;
-        return new LiveState.Media(kind, controls.playingProperty().get(), controls.loopProperty().get(), position);
+        return new LiveState.Media(kind, controls.playingProperty().get(), controls.loopProperty().get(), position,
+                controls.isSeekable());
     }
 
     ScheduleSnapshot schedule() {

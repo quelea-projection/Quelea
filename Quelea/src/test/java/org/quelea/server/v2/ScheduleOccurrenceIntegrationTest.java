@@ -298,6 +298,48 @@ class ScheduleOccurrenceIntegrationTest {
     }
 
     @Test
+    void stoppedVideoRejectsSeekingAndPausedVideoAllowsIt() throws Exception {
+        org.quelea.testutil.VideoTestSupport.assumeVideoAvailable();
+        MainWindow previousWindow = QueleaApp.get().getMainWindow();
+        DisplayStage previousProjection = QueleaApp.get().getProjectionWindow();
+        boolean previousAutoplay = QueleaProperties.get().getAutoPlayVideo();
+        MainPanel[] main = new MainPanel[1];
+        try {
+            QueleaProperties.get().setAutoPlayVideo(false);
+            onFx(() -> {
+                main[0] = createMainPanel();
+                TestToolbar toolbar = withoutConstructor(TestToolbar.class);
+                toolbar.recording = new SimpleBooleanProperty(false);
+                LiveReader reader = new LiveReader(main[0], toolbar, new ItemIds(), () -> 0);
+                FxQueleaControl control = new FxQueleaControl(main[0], toolbar, reader, () -> 0, FxCall.fx(), null);
+                main[0].getLivePanel().setDisplayable(new org.quelea.data.displayable.VideoDisplayable(
+                        org.quelea.testutil.VideoTestSupport.TEST_VIDEO.getAbsolutePath()), 0);
+                String id = control.getState().itemId();
+                assertFalse(control.getState().media().seekable());
+                ApiException error = assertThrows(ApiException.class, () -> control.setMedia(id, 0.75, true));
+                assertEquals("media_not_seekable", error.getCode());
+                assertEquals(0.0, control.getState().media().position());
+                assertFalse(control.getState().media().loop());
+                assertTrue(control.playMedia(id).media().seekable());
+                assertTrue(control.pauseMedia(id).media().seekable());
+                assertEquals(0.5, control.setMedia(id, 0.5, null).media().position());
+                assertFalse(control.stopMedia(id).media().seekable());
+                assertEquals("media_not_seekable",
+                        assertThrows(ApiException.class, () -> control.setMedia(id, 0.75, null)).getCode());
+                return null;
+            });
+        } finally {
+            QueleaProperties.get().setAutoPlayVideo(previousAutoplay);
+            onFx(() -> {
+                if (main[0] != null) main[0].getLivePanel().removeDisplayable();
+                QueleaApp.get().setMainWindow(previousWindow);
+                QueleaApp.get().setProjectionWindow(previousProjection);
+                return null;
+            });
+        }
+    }
+
+    @Test
     void delayedMediaCommandRejectsChangedLiveItem() throws Exception {
         assumeAvailable();
         var firstId = new java.util.concurrent.atomic.AtomicReference<String>();

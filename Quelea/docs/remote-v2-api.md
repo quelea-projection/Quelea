@@ -71,8 +71,10 @@ All endpoints in this section require at least view scope.
 
 `LiveState` has `{itemId, title, itemType, sectionIndex, sectionCount, logo,
 black, clear, canClear, recording, scheduleRevision, media}`. `media` is null
-or `{kind, playing, loop, position}`: kind is `video`, `audio` or `timer`,
-position is a fraction from 0 to 1, and loop/position can be null for timers.
+or `{kind, playing, loop, position, seekable}`: kind is `video`, `audio`
+or `timer`, position is a fraction from 0 to 1, and loop/position can be null
+for timers. Seekable is true after playback starts, including while paused,
+and false after stopping or for a timer.
 `chorded` is null or an array of `{text, chords:[{at, chord}]}`; `at` is a
 character offset in the line. `chordLines` can be null.
 
@@ -88,8 +90,8 @@ These routes require control scope and return the resulting `LiveState`.
 | `POST /schedule/items/{id}/live` | Put an item live. |
 | `PUT /live/screen` | Any of `{ "logo": true, "black": false, "clear": false }`; omitted or null fields are unchanged. |
 | `PUT /recording` | `{ "recording": true }`. |
-| `POST /live/media/play`, `POST /live/media/pause`, `POST /live/media/stop` | Supply `{ "itemId": "it_?" }` to control that live video, audio or timer. |
-| `PUT /live/media` | `{ "itemId": "it_?", "position": 0.5, "loop": true }`; either field may be omitted. Timers cannot seek or loop. Media commands require the current live item ID and return 409 `live_item_changed` if it has changed. |
+| `POST /live/media/play`, `POST /live/media/pause`, `POST /live/media/stop` | Supply `{ "itemId": "it_1" }` to control that live video, audio or timer. |
+| `PUT /live/media` | `{ "itemId": "it_1", "position": 0.5, "loop": true }`; position and loop may be omitted. Timers cannot seek or loop. Media commands require the current live item ID and return 409 `live_item_changed` if it has changed. A seek while stopped returns 409 `media_not_seekable` and changes neither position nor loop. |
 | `PUT /live/theme` | `{ "name": "Theme name" }`. |
 
 For a section selection, use the `itemId` and opaque `sectionsVersion` from

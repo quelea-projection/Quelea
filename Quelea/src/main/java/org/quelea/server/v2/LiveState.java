@@ -58,7 +58,8 @@ public record LiveState(
      * @param playing true while it plays or counts.
      * @param loop true if it plays again when it ends; null for a timer.
      * @param position how far it has played, from 0 to 1; null for a timer.
+     * @param seekable whether the position can currently be changed.
      */
-    public record Media(String kind, boolean playing, Boolean loop, Double position) {
+    public record Media(String kind, boolean playing, Boolean loop, Double position, boolean seekable) {
     }
 }

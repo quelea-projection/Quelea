@@ -484,6 +484,7 @@ function renderMedia() {
   const timer = media.kind === 'timer';
   $('media-loop').hidden = timer;
   $('media-position').hidden = timer;
+  $('media-position').disabled = !media.seekable;
   $('media-loop').setAttribute('aria-pressed', media.loop ? 'true' : 'false');
   if (!seeking && typeof media.position === 'number') $('media-position').value = media.position;
   if (media.playing && !timer) {

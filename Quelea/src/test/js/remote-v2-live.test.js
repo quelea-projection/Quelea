@@ -52,6 +52,19 @@ test('a seek started on a previous live item is discarded', () => {
   assert.equal(c.exec('commands.length'), 0);
 });
 
+test('the seek slider follows whether the current media can seek', () => {
+  const c = client();
+  c.exec(`$('media-loop').setAttribute = () => {};
+          live = { media: { kind: 'video', playing: false, loop: false, position: 0, seekable: false } };
+          renderMedia();
+          const disabledWhileStopped = $('media-position').disabled;
+          live.media.seekable = true;
+          renderMedia();
+          const disabledWhilePaused = $('media-position').disabled;`);
+  assert.equal(c.exec('disabledWhileStopped'), true);
+  assert.equal(c.exec('disabledWhilePaused'), false);
+});
+
 test('notice events and delayed mutation replies cannot restore obsolete notices', async () => {
   const c = client();
   c.exec(`loadNotices();
