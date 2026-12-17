@@ -125,6 +125,30 @@ test('selection targets its rendered item and old command responses cannot resto
   assert.equal(c.exec('list.children.length'), 0);
 });
 
+test('a late item conflict reloads sections for the current item', async () => {
+  const c = client();
+  c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });
+          requests[0].resolve({ itemId: 'a', sectionIndex: 0, sectionsVersion: 'v1',
+            sections: [{ title: 'A', lines: ['A'] }] });`);
+  await c.flush();
+  c.exec(`list.children[0].attributes.onclick();
+          handleMessage({ type: 'live.item', seq: 1, data: { itemId: 'b', title: 'B' } });
+          requests.find(r => r.path === '/live/sections' && r !== requests[0]).resolve({
+            itemId: 'b', sectionIndex: 0, sectionsVersion: 'v2',
+            sections: [{ title: 'B', lines: ['B'] }] });`);
+  await c.flush();
+  assert.equal(c.exec('list.children[0].children[1]'), 'B');
+  c.exec(`commands[0].reject(new ApiError(409, 'live_item_changed', 'changed'));`);
+  await c.flush();
+  c.exec(`requests.find(r => r.path === '/state').resolve({ itemId: 'b', sectionIndex: 0 });`);
+  await c.flush();
+  c.exec(`requests.filter(r => r.path === '/live/sections').at(-1).resolve({
+            itemId: 'b', sectionIndex: 0, sectionsVersion: 'v2',
+            sections: [{ title: 'B', lines: ['B'] }] });`);
+  await c.flush();
+  assert.equal(c.exec('list.children[0].children[1]'), 'B');
+});
+
 test('edited sections clear old controls and discard old section responses', async () => {
   const c = client();
   c.exec(`applyState({ itemId: 'a', sectionIndex: 0 });

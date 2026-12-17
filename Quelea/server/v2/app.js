@@ -386,7 +386,9 @@ async function run(action) {
     } else if (e.code === 'live_item_changed') {
       toast(t('error.liveChanged'));
       clearSections();
-      refreshState().catch(() => {});
+      refreshState().then(() => {
+        if (!sections) loadSections();
+      }).catch(() => {});
     } else if (e.code === 'live_sections_changed') {
       toast(t('error.sectionsChanged'));
       expectedSectionsVersion = null;
