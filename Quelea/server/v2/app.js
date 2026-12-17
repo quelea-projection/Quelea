@@ -1119,6 +1119,8 @@ function handleMessage(message) {
       break;
     case 'notices.changed':
       noticeSession.version++;
+      notices = data.notices;
+      renderNotices();
       loadNotices();
       break;
     case 'schedule.changed':

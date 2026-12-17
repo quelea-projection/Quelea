@@ -71,7 +71,7 @@ test('notice events and delayed mutation replies cannot restore obsolete notices
           handleMessage({ type: 'notices.changed', seq: 1, data: { notices: [{ id: 'nt_2' }] } });
           requests[0].resolve({ notices: [{ id: 'nt_1', text: 'Old' }], saved: [] });`);
   await c.flush();
-  assert.equal(c.exec('notices.length'), 0);
+  assert.equal(c.exec('notices[0].id'), 'nt_2');
   c.exec(`requests[1].resolve({ notices: [{ id: 'nt_2', text: 'New' }], saved: [] });`);
   await c.flush();
   assert.equal(c.exec('notices[0].id'), 'nt_2');
@@ -85,6 +85,25 @@ test('notice events and delayed mutation replies cannot restore obsolete notices
   c.exec(`requests[3].resolve({ notices: [], saved: [] });`);
   await c.flush();
   assert.equal(c.exec('notices.length'), 0);
+});
+
+test('notice events remain visible when the subsequent refresh fails', async () => {
+  const c = client();
+  c.exec(`loadNotices();
+          requests[0].resolve({ notices: [{ id: 'nt_1', text: 'Old' }], saved: [] });`);
+  await c.flush();
+  c.exec(`handleMessage({ type: 'notices.changed', seq: 1, data: {
+            notices: [{ id: 'nt_2', text: 'New' }] } });`);
+  assert.equal(c.exec('notices[0].id'), 'nt_2');
+  assert.equal(c.exec("$('notice-count').textContent"), '1');
+  c.exec("requests[1].reject(new ApiError(503, 'unavailable', 'Busy'))");
+  await c.flush();
+  assert.equal(c.exec('notices[0].id'), 'nt_2');
+  c.exec(`handleMessage({ type: 'notices.changed', seq: 2, data: { notices: [] } });
+          requests[2].reject(new ApiError(503, 'unavailable', 'Busy'));`);
+  await c.flush();
+  assert.equal(c.exec('notices.length'), 0);
+  assert.equal(c.exec("$('notice-count').hidden"), true);
 });
 
 test('notice reads from an old connection cannot affect the new session', async () => {
