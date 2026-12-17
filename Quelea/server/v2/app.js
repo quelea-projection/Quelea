@@ -317,10 +317,11 @@ let token = null;
 try { token = localStorage.getItem(TOKEN_KEY); } catch (e) { /* storage blocked */ }
 
 function saveToken(value) {
+  const previous = token;
   token = value;
   try {
     if (value) localStorage.setItem(TOKEN_KEY, value);
-    else localStorage.removeItem(TOKEN_KEY);
+    else if (localStorage.getItem(TOKEN_KEY) === previous) localStorage.removeItem(TOKEN_KEY);
   } catch (e) { /* storage blocked: the token lives until the page is closed */ }
 }
 
