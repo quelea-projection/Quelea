@@ -85,6 +85,9 @@
   </recommends>
 
   <releases>
+    <release version="2027.2" type="development">
+      <url type="details">https://github.com/quelea-projection/Quelea/blob/master/Quelea/changelogs/changelog-2027.2.txt</url>
+    </release>
     <release version="2027.1" type="development">
       <url type="details">https://github.com/quelea-projection/Quelea/blob/master/Quelea/changelogs/changelog-2027.1.txt</url>
     </release>
