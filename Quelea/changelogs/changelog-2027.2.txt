@@ -1,3 +1,4 @@
 quelea (2027.2) development
 
   * Set the size of translations relative to the main text in a theme
+  * Set a separate colour for each Bible version on a slide

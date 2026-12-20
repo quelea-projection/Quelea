@@ -85,6 +85,8 @@ public class ThemeToolbar extends VBox {
     private final ThemePanel themePanel;
     private final TextStyleRow mainText;
     private final TextStyleRow translationText;
+    /** The translation colour, and the colours of later bible versions. */
+    private final MultiColourSelection translationColours;
     private final Spinner<Integer> translationSize;
     private final ToggleButton leftAlignButton;
     private final ToggleButton centreAlignButton;
@@ -202,6 +204,7 @@ public class ThemeToolbar extends VBox {
         textGrid.add(caption("color.theme.label"), 1, 1);
         mainText.addTo(textGrid, 2);
         textGrid.add(caption("color.theme.label"), 1, 3);
+        translationColours = new MultiColourSelection(translationText.colour, () -> themePanel.updateTheme(false));
         translationText.addTo(textGrid, 4);
         translationSize = new Spinner<>(MIN_TRANSLATION_SIZE, 100, DEFAULT_TRANSLATION_SIZE, 5);
         translationSize.setEditable(true);
@@ -450,6 +453,7 @@ public class ThemeToolbar extends VBox {
         }
         mainText.set(theme.getFont().getFamily(), theme.getFontPaint(), theme.isBold(), theme.isItalic());
         translationText.set(theme.getTranslateFont().getFamily(), theme.getTranslateFontPaint(), theme.isTranslateBold(), theme.isTranslateItalic());
+        translationColours.setMoreColours(theme.getMoreTranslateFontPaints());
         int translationPercent = theme.getTranslateFontSizePercent();
         translationSize.getValueFactory().setValue(translationPercent > 0 ? translationPercent : DEFAULT_TRANSLATION_SIZE);
         int align = theme.getTextAlignment();
@@ -507,6 +511,7 @@ public class ThemeToolbar extends VBox {
                 new SerializableFont(translationText.toFont()), translationText.colour.getValue(),
                 background, shadow, mainText.bold.isSelected(), mainText.italic.isSelected(),
                 translationText.bold.isSelected(), translationText.italic.isSelected(), -1, getAlignmentVal());
+        theme.setMoreTranslateFontPaints(translationColours.getMoreColours());
         theme.setTranslateFontSizePercent(translationSize.getValue());
         return theme;
     }
