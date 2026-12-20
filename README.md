@@ -2,13 +2,13 @@
 
 **Are you here to download the latest version? Great! You want one of these:**
 
-[**2024.0 - Windows x64**](https://github.com/quelea-projection/Quelea/releases/download/v2024.0/quelea-2024.0.1-x64-windows-install.exe)
+[**2027.0 - Windows x64**](https://github.com/quelea-projection/Quelea/releases/download/v2027.0/quelea-2027.0-x64-windows-install.exe)
 
-[**2024.0 - Cross platform (requires Java)**](https://github.com/quelea-projection/Quelea/releases/download/v2024.0/quelea-2024.0-crossplatform-install.jar)
+[**2027.0 - Cross platform (requires Java)**](https://github.com/quelea-projection/Quelea/releases/download/v2027.0/quelea-2027.0-crossplatform-install.jar)
 
-[**2024.0 - Mac**](https://github.com/quelea-projection/Quelea/releases/download/v2024.0/quelea-2024.0-mac.zip)
+[**2027.0 - Mac**](https://github.com/quelea-projection/Quelea/releases/download/v2027.0/quelea-2027.0-mac.zip)
 
-[**2024.0 - Linux**](https://snapcraft.io/quelea)<br>
+[**2027.0 - Linux**](https://snapcraft.io/quelea)<br>
 
 [![Get it from the Snap Store](https://snapcraft.io/static/images/badges/en/snap-store-black.svg)](https://snapcraft.io/quelea)
 

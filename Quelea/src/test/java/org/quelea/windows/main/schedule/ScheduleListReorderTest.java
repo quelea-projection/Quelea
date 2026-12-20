@@ -209,9 +209,11 @@ public class ScheduleListReorderTest {
             add(repeated, middle, repeated);
             IndexedDisplayable first = list.getItems().get(0);
             IndexedDisplayable second = list.getItems().get(2);
+            var secondId = second.occurrenceId();
             list.getSelectionModel().select(2);
             list.moveCurrentItem(ScheduleList.Direction.UP);
             Assertions.assertEquals(1, list.replaceItem(second, replacement));
+            Assertions.assertEquals(secondId, list.getItems().get(1).occurrenceId());
             assertOrder(repeated, replacement, middle);
             Assertions.assertSame(first, list.getItems().get(0));
             Assertions.assertEquals(-1, list.replaceItem(second, new Item("Stale")));

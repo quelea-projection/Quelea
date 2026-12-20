@@ -1,0 +1,5 @@
+quelea (2027.1) development
+
+  * Make scrollbars easier to grab in large libraries
+  * Fix copying and pasting lyrics within the song editor
+  * Fix upside-down shapes in PowerPoint presentation previews
