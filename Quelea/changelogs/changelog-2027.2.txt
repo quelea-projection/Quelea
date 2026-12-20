@@ -2,3 +2,4 @@ quelea (2027.2) development
 
   * Send projector output over NDI to OBS Studio and other software (requires the NDI Runtime)
   * Set the size of translations relative to the main text in a theme
+  * Set a separate colour for each Bible version on a slide
