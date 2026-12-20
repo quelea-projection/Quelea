@@ -81,6 +81,7 @@ public class CreateTimerPanel extends Stage {
     private final ThemePanel tp;
 
     public CreateTimerPanel(TimerDisplayable td) {
+        Utils.addIconsToStage(this);
         IndexedDisplayable selected = td == null ? null : QueleaApp.get().getMainWindow().getMainPanel()
                 .getSchedulePanel().getScheduleList().getSelectionModel().getSelectedItem();
         IndexedDisplayable original = selected != null && selected.displayable() == td ? selected : null;

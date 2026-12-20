@@ -38,13 +38,18 @@ public class AddBibleVerseHandler {
 
     public void add() {
         ScheduleList sl = QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel().getScheduleList();
-        Displayable d = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getDisplayable();
+        var live = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel();
+        Displayable d = live.getDisplayable();
         if (d instanceof BiblePassage passage) {
-            add(sl, passage);
+            add(sl, passage, live.getScheduleItem());
         }
     }
 
     void add(ScheduleList sl, BiblePassage passage) {
+        add(sl, passage, null);
+    }
+
+    void add(ScheduleList sl, BiblePassage passage, IndexedDisplayable occurrence) {
         if (passage.getVerses().length == 0) {
             return;
         }
@@ -111,7 +116,7 @@ public class AddBibleVerseHandler {
                 return;
             }
         }
-        int index = sl.indexOfDisplayableIdentity(passage);
+        int index = occurrence == null ? sl.indexOfDisplayableIdentity(passage) : sl.indexOfOccurrence(occurrence);
         IndexedDisplayable original = index < 0 ? null : sl.getItems().get(index);
         sl.getSelectionModel().clearSelection();
         index = sl.replaceItem(original, replacement);

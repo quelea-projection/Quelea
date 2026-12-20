@@ -1,0 +1,3 @@
+quelea (2027.2) development
+
+  * Set the size of translations relative to the main text in a theme

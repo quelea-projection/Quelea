@@ -22,7 +22,10 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.ZipEntry;
@@ -132,7 +135,7 @@ public class OpensongParser implements SongParser {
 
     private String processLyrics(String lyrics) {
         StringBuilder ret = new StringBuilder();
-        String[] arr = lyrics.split("\n");
+        String[] arr = expandNumberedSections(lyrics).split("\n");
         boolean ignoreVerse = false;
         for (String line : arr) {
             line = line.trim();
@@ -167,6 +170,12 @@ public class OpensongParser implements SongParser {
                     } else {
                         line = "Bridge";
                     }
+                } else if (sectionTitle.startsWith("P")) {
+                    if (sectionTitle.length() > 1) {
+                        line = "Pre-Chorus " + sectionTitle.substring(1);
+                    } else {
+                        line = "Pre-Chorus";
+                    }
                 } else {
                     line = "Verse";
                 }
@@ -186,6 +195,66 @@ public class OpensongParser implements SongParser {
             }
         }
         return ret.toString();
+    }
+
+    /** Expand OpenSong's interleaved numbered lines before parsing sections. */
+    private String expandNumberedSections(String lyrics) {
+        StringBuilder expanded = new StringBuilder();
+        List<String> lines = new ArrayList<>();
+        String heading = "";
+        for (String rawLine : lyrics.split("\n", -1)) {
+            String line = rawLine.trim();
+            if (line.startsWith("[") && line.endsWith("]") && line.length() > 2) {
+                appendNumberedSection(expanded, heading, lines);
+                heading = line;
+                lines.clear();
+            } else {
+                lines.add(rawLine);
+            }
+        }
+        appendNumberedSection(expanded, heading, lines);
+        return expanded.toString();
+    }
+
+    private void appendNumberedSection(StringBuilder result, String heading, List<String> lines) {
+        Set<Character> numbers = new LinkedHashSet<>();
+        for (String line : lines) {
+            if (isNumberedLine(line) && !line.substring(1).trim().isEmpty()) {
+                numbers.add(line.charAt(0));
+            }
+        }
+        if (numbers.isEmpty()) {
+            if (!heading.isEmpty()) {
+                result.append(heading).append('\n');
+            }
+            for (String line : lines) {
+                result.append(line).append('\n');
+            }
+            return;
+        }
+
+        String section = heading.isEmpty() ? "V" : heading.substring(1, heading.length() - 1).replaceFirst("[0-9]+$", "");
+        if (section.isEmpty()) {
+            section = "V";
+        }
+        section = section.toUpperCase(Locale.ROOT);
+        for (char number : numbers) {
+            result.append('[').append(section).append(number).append("]\n");
+            for (String line : lines) {
+                if (isNumberedLine(line)) {
+                    if (line.charAt(0) == number && !line.substring(1).trim().isEmpty()) {
+                        result.append(line.substring(1)).append('\n');
+                    }
+                } else if (!line.trim().isEmpty()) {
+                    // Chords and unnumbered lines are shared by the numbered verses.
+                    result.append(line).append('\n');
+                }
+            }
+        }
+    }
+
+    private boolean isNumberedLine(String line) {
+        return !line.isEmpty() && line.charAt(0) >= '1' && line.charAt(0) <= '9';
     }
 
 }
