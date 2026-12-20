@@ -335,6 +335,7 @@ dependencies {
     implementation 'net.java.dev.jna:jna-platform:5.19.1'
     implementation 'org.freedesktop.gstreamer:gst1-java-core:1.4.0'
     implementation 'org.freedesktop.gstreamer:gst1-java-fx:0.9.0'
+    implementation 'io.github.vicvalentim:devolay:2.2.0-vic.2'
 
     implementation 'com.googlecode.json-simple:json-simple:1.1.1'
     implementation 'com.google.code.gson:gson:2.15.0'
