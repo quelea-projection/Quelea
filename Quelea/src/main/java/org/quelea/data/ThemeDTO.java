@@ -78,6 +78,13 @@ public class ThemeDTO implements Serializable {
     private final List<SerializableColor> moreTranslateFontColors = new ArrayList<>();
 
     /**
+     * The size of the translation as a percentage of the main text, or 0 if
+     * not set (older themes), in which case the translation is a few points
+     * smaller than the main text.
+     */
+    private int translateFontSizePercent = 0;
+
+    /**
      * Create a new theme with a specified font, font colour and background.
      * <p/>
      * @param font the font to use for the theme.
@@ -112,6 +119,40 @@ public class ThemeDTO implements Serializable {
 
     public int getTextAlignment() {
         return textAlignment;
+    }
+
+    /**
+     * Get the size of the translation as a percentage of the size of the
+     * main text.
+     * <p/>
+     * @return the percentage, or 0 if it isn't set.
+     */
+    public int getTranslateFontSizePercent() {
+        return translateFontSizePercent;
+    }
+
+    /**
+     * Set the size of the translation as a percentage of the size of the
+     * main text.
+     * <p/>
+     * @param percent the percentage, or 0 to leave it unset.
+     */
+    public void setTranslateFontSizePercent(int percent) {
+        this.translateFontSizePercent = Math.max(0, percent);
+    }
+
+    /**
+     * Get the size to draw the translation at when the main text is drawn at
+     * the given size.
+     * <p/>
+     * @param fontSize the size of the main text.
+     * @return the size of the translation.
+     */
+    public double getTranslateFontSize(double fontSize) {
+        if (translateFontSizePercent > 0) {
+            return Math.max(1, fontSize * translateFontSizePercent / 100.0);
+        }
+        return Math.max(1, fontSize - QueleaProperties.get().getTranslationFontSizeOffset());
     }
 
     public void setTextAlignment(int textAlignment) {
@@ -337,6 +378,7 @@ public class ThemeDTO implements Serializable {
                 && textPosition == other.textPosition
                 && textAlignment == other.textAlignment
                 && moreTranslateFontColors.equals(other.moreTranslateFontColors)
+                && translateFontSizePercent == other.translateFontSizePercent
                 && (ignoreName || Objects.equals(themeName, other.themeName));
     }
 
@@ -391,6 +433,7 @@ public class ThemeDTO implements Serializable {
         final Theme theme = new Theme(themeName, font.getFont().getName(), fontColor.toString(), translateFont.getFont().getName(), translateFontColor.toString(), backgroundColor,
                 backgroundVideo, backgroundImage, shadow, isFontBold, isFontItalic, isTranslateFontBold, isTranslateFontItalic, vidStretch, textPosition, textAlignment);
         theme.setTranslateFontColours(getMoreTranslateFontPaintsString());
+        theme.setTranslateFontSize(translateFontSizePercent);
         return theme;
     }
 
@@ -418,6 +461,7 @@ public class ThemeDTO implements Serializable {
                 background, shadow, theme.isFontBold(), theme.isFontItalic(), theme.isTranslateFontBold(), theme.isTranslateFontItalic(), theme.getTextPosition(), theme.getTextAlignment());
         ret.themeName = theme.getName();
         ret.setMoreTranslateFontPaintsString(theme.getTranslateFontColours());
+        ret.setTranslateFontSizePercent(theme.getTranslateFontSize());
         return ret;
     }
 
@@ -458,6 +502,9 @@ public class ThemeDTO implements Serializable {
         ret.append("$isFontItalic:").append(isFontItalic);
         ret.append("$isTranslateFontBold:").append(isTranslateFontBold);
         ret.append("$isTranslateFontItalic:").append(isTranslateFontItalic);
+        if (translateFontSizePercent > 0) {
+            ret.append("$translatefontsize:").append(translateFontSizePercent);
+        }
         if (background instanceof VideoBackground) {
             ret.append("$backgroundvideo:").append(((VideoBackground) background).getString());
             ret.append("$vidstretch:").append(((VideoBackground) background).getStretch());
@@ -514,6 +561,7 @@ public class ThemeDTO implements Serializable {
         String textPosition = "-1";
         String textAlignment = "0";
         String moreTranslateFontColours = "";
+        String translateFontSize = "0";
         for (String part : content.split("\\$")) {
             if (!part.contains(":")) {
                 continue;
@@ -571,6 +619,8 @@ public class ThemeDTO implements Serializable {
                 textAlignment = parts[1];
             } else if (parts[0].equalsIgnoreCase("translatefontcolours")) {
                 moreTranslateFontColours = parts[1];
+            } else if (parts[0].equalsIgnoreCase("translatefontsize")) {
+                translateFontSize = defaultIfEmpty(parts[1], "0");
             } else if (parts[0].equalsIgnoreCase("shadowX")) {
                 shadowOffsetX = defaultIfEmpty(parts[1], "0");
             } else if (parts[0].equalsIgnoreCase("shadowY")) {
@@ -612,6 +662,11 @@ public class ThemeDTO implements Serializable {
                 Boolean.valueOf(isTranslateFontBold), Boolean.valueOf(isTranslateFontItalic), Integer.parseInt(textPosition), Integer.parseInt(textAlignment.trim()));
         ret.themeName = themeName;
         ret.setMoreTranslateFontPaintsString(moreTranslateFontColours);
+        try {
+            ret.setTranslateFontSizePercent(Integer.parseInt(translateFontSize.trim()));
+        } catch (NumberFormatException ex) {
+            LOGGER.log(Level.WARNING, "Invalid translation size in theme: " + translateFontSize);
+        }
         return ret;
     }
 

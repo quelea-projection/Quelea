@@ -92,6 +92,7 @@ public abstract class ImportDialog extends Stage implements PropertyChangeListen
 	 */
 	public ImportDialog(String[] dialogLabels, ExtensionFilter fileFilter,
 			final SongParser parser, final ImportDialogOptions options) {
+                Utils.addIconsToStage(this);
 		initModality(Modality.APPLICATION_MODAL);
                 initOwner(QueleaApp.get().getMainWindow());
 		setTitle(LabelGrabber.INSTANCE.getLabel("import.heading"));
