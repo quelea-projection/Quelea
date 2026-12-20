@@ -1,7 +1,7 @@
 id: org.quelea.Quelea
 
 runtime: org.freedesktop.Platform
-runtime-version: '24.08'
+runtime-version: '25.08'
 
 sdk: org.freedesktop.Sdk
 
@@ -30,15 +30,15 @@ modules:
       - cp -a . /app/jre
     sources:
       - type: archive
-        url: https://cdn.azul.com/zulu/bin/zulu25.28.85-ca-fx-jre25.0.0-linux_x64.tar.gz
-        sha256: 1d00a4fd4815ce29b1d61863ae0905630242275afcbc7a4f0ba35bb0ba6da294
+        url: https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-fx-jre25.0.5.1-linux_x64.tar.gz
+        sha256: d622ea92dacee3a919590df55f961fa8894e443502cf33e7a30575489bb9f82d
         strip-components: 1
         only-arches:
           - x86_64
 
       - type: archive
-        url: https://cdn.azul.com/zulu/bin/zulu25.28.85-ca-fx-jre25.0.0-linux_aarch64.tar.gz
-        sha256: 24409f182876f368459488ee2e9ae6d3536a374de981c2817a19874d4420d605
+        url: https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-fx-jre25.0.5.1-linux_aarch64.tar.gz
+        sha256: ccdbab2ac4f692a0c51fa460cb9b39b30143f2505eb551dc137d6a21c597fabb
         strip-components: 1
         only-arches:
           - aarch64
