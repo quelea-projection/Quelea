@@ -28,6 +28,7 @@ import org.quelea.data.powerpoint.OOUtils;
 import org.quelea.server.AutoDetectServer;
 import org.quelea.server.MobileLyricsServer;
 import org.quelea.server.RemoteControlServer;
+import org.quelea.services.ndi.NdiOutput;
 import org.quelea.server.v2.DeviceRegistry;
 import org.quelea.server.v2.PairingService;
 import org.quelea.windows.options.customprefs.RemotePairingRequestDialog;
@@ -285,6 +286,7 @@ public final class Main extends Application {
                     } else {
                         stageWindow.show();
                     }
+                    NdiOutput.INSTANCE.applySettings();
                     splashWindow.setProgress(0.94);
                 });
 
