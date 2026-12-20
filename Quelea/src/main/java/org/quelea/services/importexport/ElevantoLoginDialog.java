@@ -152,10 +152,12 @@ public class ElevantoLoginDialog extends Stage {
     }
     
     public ElevantoLoginDialog() {
+        Utils.addIconsToStage(this);
         importDialog = null;
     }
     
     public ElevantoLoginDialog(ElevantoImportDialog importDlg) {
+        Utils.addIconsToStage(this);
         importDialog = importDlg;
         initOwner(importDialog);
     }  

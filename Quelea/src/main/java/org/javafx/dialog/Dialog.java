@@ -25,6 +25,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.QueleaProperties;
+import org.quelea.services.utils.Utils;
 import org.quelea.windows.main.QueleaApp;
 import org.quelea.windows.presentation.powerpoint.PowerPointService;
 
@@ -83,6 +84,7 @@ public class Dialog extends Stage {
 
         public Builder create() {
             stage = new Dialog();
+            Utils.addIconsToStage(stage);
             stage.initOwner(QueleaApp.get().getMainWindow());
             stage.initModality(Modality.APPLICATION_MODAL);
             stage.setIconified(false);

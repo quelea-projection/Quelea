@@ -129,6 +129,8 @@ import static org.quelea.services.utils.QueleaPropertyKeys.queleaSongpackExtensi
 import static org.quelea.services.utils.QueleaPropertyKeys.recPathKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPasswordKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPortKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.remoteV2PortKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.useRemoteV2Key;
 import static org.quelea.services.utils.QueleaPropertyKeys.sceneInfoKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.scheduleEmbedMediaKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.showExtraLivePanelToolbarOptionsKey;
@@ -164,6 +166,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.thumbnailSizeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.translateClientIdKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.translateClientSecretKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.translationFontSizeOffsetKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.songEditorPreviewKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.uniformFontSizeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.use24hClockKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.useAutoExtendKey;
@@ -183,6 +186,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.webProxyUserKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webRefreshRateKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.websiteLocationKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.wikiPageKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.stageShowTagsKey;
 
 /**
  * Manages the properties specific to Quelea.
@@ -192,7 +196,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.wikiPageKey;
  */
 public final class QueleaProperties extends SortedProperties {
 
-    public static final Version VERSION = new Version("2027.0", VersionType.CI);
+    public static final Version VERSION = new Version("2027.2", VersionType.CI);
     /**
      * The logo shown when the user hasn't chosen one.
      */
@@ -530,6 +534,25 @@ public final class QueleaProperties extends SortedProperties {
      */
     public void setUseUniformFontSize(boolean val) {
         setProperty(uniformFontSizeKey, Boolean.toString(val));
+    }
+
+    /**
+     * Whether the song editor shows a preview of the slides beside the lyrics.
+     *
+     * @return true to show the preview (hidden by default.)
+     */
+    public boolean getShowSongEditorPreview() {
+        return Boolean.parseBoolean(getProperty(songEditorPreviewKey, "false"));
+    }
+
+    /**
+     * Set whether the song editor shows a preview of the slides beside the
+     * lyrics.
+     *
+     * @param val true to show the preview.
+     */
+    public void setShowSongEditorPreview(boolean val) {
+        setProperty(songEditorPreviewKey, Boolean.toString(val));
     }
 
     /**
@@ -1107,6 +1130,28 @@ public final class QueleaProperties extends SortedProperties {
         write();
     }
 
+    /**
+     * Get whether we should display song section tags in stage view.
+     * <p>
+     *
+     * @return true if they should be displayed, false otherwise.
+     */
+    public boolean getStageShowTags() {
+        return Boolean.parseBoolean(getProperty(stageShowTagsKey, "false"));
+    }
+
+    /**
+     * Set whether we should display song section tags in stage view.
+     * <p>
+     *
+     * @param showTags true if they should be displayed, false otherwise.
+     */
+    public void setStageShowTags(boolean showTags) {
+        setProperty(stageShowTagsKey, Boolean.toString(showTags));
+        write();
+    }
+    
+    
     /**
      * Determine whether we should phone home at startup with anonymous
      * information. Simply put phonehome=false in the properties file to disable
@@ -2335,6 +2380,45 @@ public final class QueleaProperties extends SortedProperties {
     public void setRemoteControlPassword(String text) {
         setProperty(remoteControlPasswordKey, text);
         write();
+    }
+
+    /**
+     * Determine whether the v2 remote control server (JSON API and
+     * WebSocket events) should be started. Off by default.
+     *
+     * @return true if it should be started.
+     */
+    public boolean getUseRemoteV2() {
+        return Boolean.parseBoolean(getProperty(useRemoteV2Key, "false"));
+    }
+
+    public void setUseRemoteV2(boolean val) {
+        setProperty(useRemoteV2Key, Boolean.toString(val));
+        write();
+    }
+
+    /**
+     * @return the port of the v2 remote control server.
+     */
+    public int getRemoteV2Port() {
+        try {
+            return Integer.parseInt(getProperty(remoteV2PortKey, "1113"));
+        } catch (NumberFormatException e) {
+            return 1113;
+        }
+    }
+
+    public void setRemoteV2Port(int port) {
+        setProperty(remoteV2PortKey, Integer.toString(port));
+        write();
+    }
+
+
+    /**
+     * @return the file the v2 remote control keeps paired devices in.
+     */
+    public File getRemoteV2DevicesFile() {
+        return new File(getQueleaUserHome(), "remote-devices.json");
     }
 
     public String getRemoteControlPassword() {

@@ -13,7 +13,6 @@ import java.security.MessageDigest
 buildscript {
     dependencies {
         classpath 'edu.sc.seis.launch4j:launch4j:4.0.0'
-        classpath 'com.bmuschko:gradle-izpack-plugin:3.2'
     }
 }
 
@@ -21,7 +20,6 @@ plugins {
     id 'application'
     id 'org.openjfx.javafxplugin' version '0.1.0'
     id 'io.github.ben-manes.versions' version '0.67.0'
-    id 'com.bmuschko.izpack' version '3.2'
 }
 
 configurations.all {
@@ -146,21 +144,21 @@ tasks.register('downloadGStreamer') {
 }
 
 tasks.register('downloadJres') {
-    def mf = new File('macjre.zip')
+    def mf = file('macjre.zip')
     if (!mf.exists()) {
         new URL('https://cdn.azul.com/zulu/bin/zulu25.38.109-ca-fx-jre25.0.5.0.3-macosx_x64.zip').withInputStream { i -> mf.withOutputStream { it << i } }
     }
 
-    def wf = new File('winjre64.zip')
+    def wf = file('winjre64.zip')
     if (!wf.exists()) {
         new URL('https://cdn.azul.com/zulu/bin/zulu25.38.109-ca-fx-jre25.0.5.0.3-win_x64.zip').withInputStream { i -> wf.withOutputStream { it << i } }
     }
 
     doLast {
-        ant.move file: "macjre.zip",
-                todir: "bundlejre"
-        ant.move file: "winjre64.zip",
-                todir: "bundlejre"
+        def bundleDir = file("bundlejre").toPath()
+        Files.createDirectories(bundleDir)
+        Files.move(mf.toPath(), bundleDir.resolve(mf.name), StandardCopyOption.REPLACE_EXISTING)
+        Files.move(wf.toPath(), bundleDir.resolve(wf.name), StandardCopyOption.REPLACE_EXISTING)
     }
 }
 
@@ -214,10 +212,28 @@ tasks.register('grabNative') {
 }
 copyToDist.finalizedBy(grabNative)
 
-izPackCreateInstaller {
-    installFile = file("izpack/config.xml")
-    outputFile = file(CPInstaller)
-    baseDir = file("dist")
+// Run IzPack's compiler directly; its Gradle plugin depends on deprecated
+// configuration and Ant APIs.
+configurations.create('izpack') {
+    canBeConsumed = false
+    canBeResolved = true
+    transitive = true
+    description = 'The IzPack standalone compiler libraries to be used for this project.'
+}
+
+tasks.register('izPackCreateInstaller', JavaExec) {
+    group = 'installation'
+    description = 'Creates an IzPack-based installer'
+    classpath = configurations.izpack
+    mainClass = 'com.izforge.izpack.compiler.bootstrap.CompilerLauncher'
+    def installerConfig = file("izpack/config.xml")
+    def installerBase = file("dist")
+    def installerOutput = file(CPInstaller)
+    inputs.file(installerConfig)
+    inputs.dir(installerBase)
+    outputs.file(installerOutput)
+    args installerConfig.absolutePath, '-b', installerBase.absolutePath,
+            '-o', installerOutput.absolutePath, '-k', 'standard', '-c', 'default', '-l', '-1'
 }
 
 tasks.register('innosetup', Exec) {
@@ -243,8 +259,19 @@ tasks.register('labelcheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
 }
 
+// Packr bundles Log4j's Java 9+ classes but omits the manifest attribute
+// needed to load them. Prepare a copy without changing the checked-in jar.
+tasks.register('packrRuntimeJar', Jar) {
+    archiveFileName = 'packr-runtime.jar'
+    destinationDirectory = layout.buildDirectory.dir('packr')
+    from(zipTree('packr.jar')) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    manifest.attributes('Multi-Release': 'true')
+}
+
 tasks.register('runPackr', JavaExec) {
-    classpath = files('packr.jar')
+    classpath = files(tasks.named('packrRuntimeJar'))
     mainClass = "com.badlogicgames.packr.Packr"
     args = ["packr.json"]
 
@@ -260,12 +287,23 @@ tasks.register('runPackr', JavaExec) {
                     "\t<string>Quelea controls Microsoft PowerPoint to run presentations in its slide show.</string>\n" +
                     text.substring(end)
         }
+        // Packr strips one leading dash from each vmarg and adds one back only
+        // if none is left, so "--add-opens=..." reaches the launcher as
+        // "-add-opens=...", which the JVM ignores. Restore the double dash.
+        def launcherConfig = file("out-mac/Quelea.app/Contents/Resources/Quelea.json")
+        if (launcherConfig.exists()) {
+            launcherConfig.text = launcherConfig.text.replaceAll(/"-add-(opens|exports)=/, '"--add-$1=')
+        }
     }
 }
 
 tasks.register('zipMacPackr', Zip) {
     archiveFileName = MacInstallerName
     destinationDirectory = file("dist/standalone")
+    // Since Gradle 9 archives get normalised permissions (rw-r--r--) by
+    // default, which drops the executable bit from the app's launcher and
+    // its JRE: macOS then refuses to open Quelea.app.
+    useFileSystemPermissions()
 
     from "out-mac"
 
@@ -286,9 +324,9 @@ dependencies {
     implementation 'com.googlecode.paradoxdriver:paradoxdriver:1.6.3'
     implementation 'com.github.berry120.jopenlyrics:jopenlyrics:2.0'
     implementation 'org.hsqldb:hsqldb:2.7.4'
-    implementation 'org.apache.poi:poi-scratchpad:6.0.0'
-    implementation 'org.apache.poi:poi-ooxml:6.0.0'
-    implementation 'org.apache.poi:poi:6.0.0'
+    implementation 'org.apache.poi:poi-scratchpad:6.0.1'
+    implementation 'org.apache.poi:poi-ooxml:6.0.1'
+    implementation 'org.apache.poi:poi:6.0.1'
     implementation 'org.xerial:sqlite-jdbc:3.54.1.0'
     implementation 'org.apache.avalon.framework:avalon-framework-api:4.3.1'
     implementation 'org.apache.avalon.framework:avalon-framework-impl:4.3.1'
@@ -300,6 +338,10 @@ dependencies {
 
     implementation 'com.googlecode.json-simple:json-simple:1.1.1'
     implementation 'com.google.code.gson:gson:2.15.0'
+    // Remote control v2: HTTP API, WebSockets and mDNS discovery.
+    implementation 'org.eclipse.jetty:jetty-server:12.1.14'
+    implementation 'org.eclipse.jetty.websocket:jetty-websocket-jetty-server:12.1.14'
+    implementation 'org.jmdns:jmdns:3.6.4'
     implementation 'com.healthmarketscience.jackcess:jackcess:5.0.4'
     implementation 'org.apache.lucene:lucene-core:8.11.4'
     implementation 'org.apache.lucene:lucene-queryparser:8.11.4'

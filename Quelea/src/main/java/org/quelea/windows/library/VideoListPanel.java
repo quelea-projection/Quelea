@@ -18,7 +18,6 @@
 package org.quelea.windows.library;
 
 import javafx.application.Platform;
-import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
 import javafx.geometry.Bounds;
 import javafx.geometry.Orientation;
@@ -42,8 +41,6 @@ import org.quelea.services.utils.Utils;
 import org.quelea.windows.main.QueleaApp;
 import org.quelea.windows.video.VidPreviewDisplay;
 
-import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -66,6 +63,8 @@ public class VideoListPanel extends BorderPane {
     private final String dir;
     private Thread updateThread;
     private final VidPreviewDisplay vidPreviewDisplay;
+    /** The thumbnails made for the list, for the remote control to reuse. */
+    private final java.util.Map<File, Image> previews = new java.util.concurrent.ConcurrentHashMap<>();
     public static final Image BLANK = new Image("file:icons/vid preview.png");
     public static final Image UNSUPPORTED = new Image("file:icons/unsupported vid preview.png");
 
@@ -120,6 +119,17 @@ public class VideoListPanel extends BorderPane {
     /**
      * Refresh the contents of this video list panel.
      */
+    /**
+     * The thumbnail this list made for a video, so others need not ask
+     * GStreamer for one again.
+     *
+     * @param file the video.
+     * @return its thumbnail, or null if the list has not made one (yet).
+     */
+    public Image getPreview(File file) {
+        return previews.get(file.getAbsoluteFile());
+    }
+
     public void refresh() {
         updateVideos();
     }
@@ -152,7 +162,10 @@ public class VideoListPanel extends BorderPane {
         final ImageView view = new ImageView();
         final Label fileLabel = new Label(trim17(file.getName()));
 
-        view.setImage(resize(vidPreviewDisplay.getPreviewImg(file.toURI())));
+        // Share the HiDPI thumbnail with the remote rather than decoding twice.
+        Image preview = vidPreviewDisplay.getPreviewImg(file.toURI(), 320, 180);
+        previews.put(file.getAbsoluteFile(), preview);
+        view.setImage(preview);
 
         Platform.runLater(() -> {
             final VBox viewBox = new VBox();
@@ -213,14 +226,5 @@ public class VideoListPanel extends BorderPane {
             return toTrim.substring(0, 16) + "..";
         }
         return toTrim;
-    }
-
-    private Image resize(Image image) {
-        var sImg = SwingFXUtils.fromFXImage(image, null).getScaledInstance(160, 90, 0);
-        BufferedImage bimage = new BufferedImage(sImg.getWidth(null), sImg.getHeight(null), BufferedImage.TYPE_INT_ARGB);
-        Graphics2D bGr = bimage.createGraphics();
-        bGr.drawImage(sImg, 0, 0, null);
-        bGr.dispose();
-        return SwingFXUtils.toFXImage(bimage, null);
     }
 }
