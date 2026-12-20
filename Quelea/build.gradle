@@ -324,9 +324,9 @@ dependencies {
     implementation 'com.googlecode.paradoxdriver:paradoxdriver:1.6.3'
     implementation 'com.github.berry120.jopenlyrics:jopenlyrics:2.0'
     implementation 'org.hsqldb:hsqldb:2.7.4'
-    implementation 'org.apache.poi:poi-scratchpad:6.0.0'
-    implementation 'org.apache.poi:poi-ooxml:6.0.0'
-    implementation 'org.apache.poi:poi:6.0.0'
+    implementation 'org.apache.poi:poi-scratchpad:6.0.1'
+    implementation 'org.apache.poi:poi-ooxml:6.0.1'
+    implementation 'org.apache.poi:poi:6.0.1'
     implementation 'org.xerial:sqlite-jdbc:3.54.1.0'
     implementation 'org.apache.avalon.framework:avalon-framework-api:4.3.1'
     implementation 'org.apache.avalon.framework:avalon-framework-impl:4.3.1'
@@ -338,6 +338,10 @@ dependencies {
 
     implementation 'com.googlecode.json-simple:json-simple:1.1.1'
     implementation 'com.google.code.gson:gson:2.15.0'
+    // Remote control v2: HTTP API, WebSockets and mDNS discovery.
+    implementation 'org.eclipse.jetty:jetty-server:12.1.14'
+    implementation 'org.eclipse.jetty.websocket:jetty-websocket-jetty-server:12.1.14'
+    implementation 'org.jmdns:jmdns:3.6.4'
     implementation 'com.healthmarketscience.jackcess:jackcess:5.0.4'
     implementation 'org.apache.lucene:lucene-core:8.11.4'
     implementation 'org.apache.lucene:lucene-queryparser:8.11.4'

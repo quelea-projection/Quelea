@@ -23,6 +23,7 @@ import javafx.css.PseudoClass;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
@@ -82,6 +83,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -105,6 +107,7 @@ public class ScheduleList extends StackPane {
     private static final Duration DROP_GAP_ANIMATION = Duration.millis(130);
 
     private final ListView<IndexedDisplayable> listView;
+    private final Set<Displayable> awaitingDisposal = Collections.newSetFromMap(new IdentityHashMap<>());
     private Schedule schedule;
     private final Region dropSlot;
     private final Set<ListCell<IndexedDisplayable>> cells = Collections.newSetFromMap(new WeakHashMap<>());
@@ -133,6 +136,13 @@ public class ScheduleList extends StackPane {
     public ScheduleList() {
         setAlignment(Pos.TOP_LEFT);
         listView = new ListView<>();
+        listView.getItems().addListener((ListChangeListener<IndexedDisplayable>) change -> {
+            while (!awaitingDisposal.isEmpty() && change.next()) {
+                for (IndexedDisplayable added : change.getAddedSubList()) {
+                    awaitingDisposal.remove(added.displayable());
+                }
+            }
+        });
         listView.getSelectionModel().setSelectionMode(SelectionMode.SINGLE);
         getChildren().add(listView);
         dropSlot = new Region();
@@ -159,7 +169,7 @@ public class ScheduleList extends StackPane {
                                 Dragboard db = startDragAndDrop(TransferMode.ANY);
                                 ClipboardContent content = new ClipboardContent();
                                 if (displayableThatSeesMouse.displayable() instanceof SongDisplayable) {
-                                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(displayableThatSeesMouse));
+                                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(displayableThatSeesMouse).startDrag());
                                 } else {
                                     content.putString("tempdisp");
                                     tempDisp = displayableThatSeesMouse;
@@ -175,6 +185,7 @@ public class ScheduleList extends StackPane {
                             }
                         });
                         setOnDragDone(e -> {
+                            SongDisplayableList.endDrag();
                             clearDropTarget(false);
                             e.consume();
                         });
@@ -191,7 +202,8 @@ public class ScheduleList extends StackPane {
                                     widthProperty(), paddingProperty()));
                             setGraphic(scheduleListNode);
                             setText(null);
-                            scheduleListNode.setLive(item.equals(QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getDisplayable()));
+                            scheduleListNode.setLive(QueleaApp.get().getMainWindow().getMainPanel()
+                                    .getLivePanel().showsScheduleItem(indexedDisplayable));
                             if (item instanceof SongDisplayable || item instanceof BiblePassage || item instanceof TimerDisplayable) {
                                 setContextMenu(new SchedulePopupMenu(item));
                             }
@@ -257,12 +269,21 @@ public class ScheduleList extends StackPane {
         return -1;
     }
 
+    /** Find a schedule occurrence, including after it has been replaced. */
+    public int indexOfOccurrence(IndexedDisplayable occurrence) {
+        if (occurrence == null) return -1;
+        for (int i = 0; i < getItems().size(); i++) {
+            if (getItems().get(i).occurrenceId().equals(occurrence.occurrenceId())) return i;
+        }
+        return -1;
+    }
+
     /** Replace a particular schedule occurrence, even if equal items are present. */
     public int replaceItem(IndexedDisplayable original, Displayable replacement) {
         if (original == null) return -1;
         for (int i = 0; i < getItems().size(); i++) {
             if (getItems().get(i) == original) {
-                getItems().set(i, new IndexedDisplayable(replacement, i));
+                getItems().set(i, original.withDisplayable(replacement, i));
                 return i;
             }
         }
@@ -435,16 +456,16 @@ public class ScheduleList extends StackPane {
             }
         } else {
             String dbLocation = db.getString();
-            Object content = db.getContent(SongDisplayable.SONG_DISPLAYABLE_FORMAT);
-            if (content instanceof SongDisplayableList songs) {
+            SongDisplayableList songs = SongDisplayableList.fromDragContent(db.getContent(SongDisplayable.SONG_DISPLAYABLE_FORMAT));
+            if (songs != null) {
                 List<IndexedDisplayable> displayables = songs.getSongDisplayables();
                 for (IndexedDisplayable indexedDisplayable : displayables) {
                     SongDisplayable song = (SongDisplayable) indexedDisplayable.displayable();
-                    if (!QueleaProperties.get().getDefaultSongDBUpdate()) {
+                    if (indexedDisplayable.index() < 0 && !QueleaProperties.get().getDefaultSongDBUpdate()) {
                         song.setID(-1);
                         song.setNoDBUpdate();
                     }
-                    if (QueleaProperties.get().getUseDefaultTranslation()) {
+                    if (indexedDisplayable.index() < 0 && QueleaProperties.get().getUseDefaultTranslation()) {
                         String defaultTranslation = QueleaProperties.get().getDefaultTranslationName();
                         if (defaultTranslation != null && !defaultTranslation.trim().isEmpty()) {
                             song.setCurrentTranslationLyrics(defaultTranslation);
@@ -518,7 +539,8 @@ public class ScheduleList extends StackPane {
                     }
                 }
             }
-            lastAdded = new IndexedDisplayable(dragged.displayable(), position);
+            lastAdded = original == null ? new IndexedDisplayable(dragged.displayable(), position)
+                    : original.withDisplayable(dragged.displayable(), position);
             items.add(position++, lastAdded);
         }
         recalculateDisplayableIndexes();
@@ -527,7 +549,7 @@ public class ScheduleList extends StackPane {
         listView.requestFocus();
         IndexedDisplayable selected = lastAdded;
         Platform.runLater(() -> {
-            QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().setDisplayable(selected.displayable(), 0);
+            QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().setScheduleItem(selected, 0);
             QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().refresh();
         });
         return true;
@@ -634,7 +656,7 @@ public class ScheduleList extends StackPane {
      * @param schedule the schedule.
      */
     public void setSchedule(Schedule schedule) {
-        clearSchedule();
+        clearSchedule(schedule);
         for (int i = 0; i < schedule.getSize(); i++) {
             Displayable displayable = schedule.getDisplayable(i);
             if (displayable instanceof SongDisplayable) {
@@ -675,8 +697,28 @@ public class ScheduleList extends StackPane {
      * Clear the current schedule without warning.
      */
     public void clearSchedule() {
-        listView.itemsProperty().get().clear();
+        clearSchedule(List.of());
+    }
+
+    private void clearSchedule(Iterable<Displayable> nextSchedule) {
+        Set<Displayable> removed = scheduledDisplayables();
+        for (Displayable item : nextSchedule) {
+            removed.remove(item);
+            awaitingDisposal.remove(item);
+        }
+        getItems().clear();
         schedule.setFile(null);
+        removed.forEach(this::releaseScheduleItem);
+    }
+
+    private Set<Displayable> scheduledDisplayables() {
+        Set<Displayable> items = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (IndexedDisplayable row : getItems()) {
+            if (row != null && row.displayable() != null) {
+                items.add(row.displayable());
+            }
+        }
+        return items;
     }
 
     /**
@@ -726,10 +768,15 @@ public class ScheduleList extends StackPane {
     public void removeCurrentItem() {
         int selectedIndex = listView.selectionModelProperty().get().getSelectedIndex();
         if (selectedIndex != -1) {
-            Displayable d = listView.selectionModelProperty().get().getSelectedItem().displayable();
-            Displayable live = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getDisplayable();
-            if ((d == live || listView.getItems().size() == 1) && QueleaProperties.get().getClearLiveOnRemove()) {
-                QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().removeDisplayable();
+            IndexedDisplayable selected = listView.getItems().get(selectedIndex);
+            Displayable d = selected.displayable();
+            var livePanel = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel();
+            var previewPanel = QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel();
+            long occurrences = getItems().stream().filter(item -> item.displayable() == d).count();
+            boolean isLive = livePanel.showsScheduleItem(selected)
+                    || (livePanel.getScheduleItem() == null && livePanel.getDisplayable() == d && occurrences == 1);
+            if (isLive && QueleaProperties.get().getClearLiveOnRemove()) {
+                livePanel.removeDisplayable();
                 WordDrawer drawer;
                 if (QueleaApp.get().getProjectionWindow().getCanvas().isStageView()) {
                     drawer = new StageDrawer();
@@ -739,18 +786,48 @@ public class ScheduleList extends StackPane {
                 drawer.setCanvas(QueleaApp.get().getProjectionWindow().getCanvas());
                 drawer.setTheme(ThemeDTO.DEFAULT_THEME);
             }
-            Displayable preview = QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().getDisplayable();
-            if (d == preview) {
-                QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().removeDisplayable();
-            }
-            if (d == null) {
-                LOGGER.log(Level.WARNING, "Tried to remove null from schedule?");
-            } else {
-                d.dispose();
+            boolean isPreview = previewPanel.showsScheduleItem(selected)
+                    || (previewPanel.getScheduleItem() == null && previewPanel.getDisplayable() == d && occurrences == 1);
+            if (isPreview) {
+                previewPanel.removeDisplayable();
             }
             listView.itemsProperty().get().remove(selectedIndex);
             recalculateDisplayableIndexes();
+            if (d == null) {
+                LOGGER.log(Level.WARNING, "Tried to remove null from schedule?");
+            } else if (indexOfDisplayableIdentity(d) == -1) {
+                releaseScheduleItem(d);
+            }
         }
+    }
+
+    private void releaseScheduleItem(Displayable item) {
+        awaitingDisposal.add(item);
+        disposeRemovedItemIfUnused(item);
+    }
+
+    /** A removed item can still be in use by either panel. */
+    public void disposeRemovedItemIfUnused(Displayable item) {
+        if (!awaitingDisposal.contains(item)) {
+            return;
+        }
+        var window = QueleaApp.get().getMainWindow();
+        if (window != null) {
+            var main = window.getMainPanel();
+            if (main.getLivePanel().getDisplayable() == item || main.getPreviewPanel().getDisplayable() == item) {
+                return;
+            }
+        }
+        awaitingDisposal.remove(item);
+        item.dispose();
+    }
+
+    /** Release the documents held by the schedule or its panels at shutdown. */
+    public void disposeAllItems() {
+        Set<Displayable> items = scheduledDisplayables();
+        items.addAll(awaitingDisposal);
+        awaitingDisposal.clear();
+        items.forEach(Displayable::dispose);
     }
 
     /**

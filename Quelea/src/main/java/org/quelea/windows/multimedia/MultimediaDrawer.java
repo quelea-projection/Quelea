@@ -52,6 +52,7 @@ public class MultimediaDrawer extends DisplayableDrawer {
             controlPanel.setOnVolumeChanged(vidDisplay::setVolume);
 
             vidDisplay.setOnPosChanged(controlPanel::setPosition);
+            // VidDisplay checks the current player on the FX thread. Reset while that check still holds.
             vidDisplay.setOnFinished(controlPanel::reset);
         }
 

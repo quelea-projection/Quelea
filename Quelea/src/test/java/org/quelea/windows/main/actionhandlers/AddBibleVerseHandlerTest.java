@@ -72,6 +72,23 @@ class AddBibleVerseHandlerTest {
         });
     }
 
+    @Test
+    void extendingTheLiveOccurrenceOfASharedPassageDoesNotReplaceTheOther() throws Exception {
+        FxTestSupport.onFx(() -> {
+            BibleVerse verse = alpha.getBookByNumber(1).getChapter(0).getVerse(1);
+            BiblePassage passage = new BiblePassage("Alpha", "Genesis 1:1", new BibleVerse[]{verse}, false);
+            ScheduleList schedule = new ScheduleList();
+            schedule.add(passage);
+            schedule.add(passage);
+            var second = schedule.getItems().get(1);
+            new AddBibleVerseHandler().add(schedule, passage, second);
+            Assertions.assertSame(passage, schedule.getItems().get(0).displayable());
+            Assertions.assertNotSame(passage, schedule.getItems().get(1).displayable());
+            Assertions.assertEquals(second.occurrenceId(), schedule.getItems().get(1).occurrenceId());
+            return null;
+        });
+    }
+
     private static void writeBible(String file, String name) throws Exception {
         String xml = "<XMLBIBLE biblename=\"" + name + "\"><BIBLEBOOK bnumber=\"1\" bname=\"Genesis\">"
                 + "<CHAPTER cnumber=\"1\"><VERS vnumber=\"1\">" + name + " one</VERS>"
