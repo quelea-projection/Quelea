@@ -123,6 +123,26 @@ public class VersionColoursTest {
     }
 
     @Test
+    public void translationSizeAndVersionColoursSurviveTogether() throws Exception {
+        ThemeDTO theme = ThemeDTO.fromString(THEME, new HashMap<>());
+        theme.setMoreTranslateFontPaints(List.of(CYAN, PINK));
+        theme.setTranslateFontSizePercent(80);
+        ThemeDTO fromText = ThemeDTO.fromString(theme.asString(), new HashMap<>());
+        ThemeDTO fromDatabase = ThemeDTO.getDTO(theme.getTheme());
+        for (ThemeDTO restored : List.of(fromText, fromDatabase)) {
+            Assertions.assertEquals(80, restored.getTranslateFontSizePercent());
+            Assertions.assertEquals(List.of(CYAN, PINK), restored.getMoreTranslateFontPaints());
+        }
+        ThemeDTO fromEditor = onFx(() -> {
+            ThemePanel panel = new ThemePanel();
+            panel.setTheme(theme);
+            return panel.getTheme();
+        });
+        Assertions.assertEquals(80, fromEditor.getTranslateFontSizePercent());
+        Assertions.assertEquals(List.of(CYAN, PINK), fromEditor.getMoreTranslateFontPaints());
+    }
+
+    @Test
     public void versionsAreDrawnInTheirColours() throws Exception {
         ThemeDTO theme = ThemeDTO.fromString(THEME, new HashMap<>());
         theme.setMoreTranslateFontPaints(List.of(CYAN, PINK));
