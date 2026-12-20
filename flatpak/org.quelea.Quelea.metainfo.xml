@@ -88,20 +88,49 @@
     <release version="2027.1" type="development">
       <url type="details">https://github.com/quelea-projection/Quelea/blob/master/Quelea/changelogs/changelog-2027.1.txt</url>
     </release>
-    <release version="2024.1" date="2024-05-11">
-      <url type="details">https://github.com/quelea-projection/Quelea/blob/master/Quelea/changelogs/changelog-2024.1.txt</url>
+    <release version="2027.0" date="2026-12-12">
+      <url type="details">https://raw.githubusercontent.com/quelea-projection/Quelea/638919dbff02d103463e513c9043a067ac28e0fd/Quelea/changelogs/changelog-2027.0.txt</url>
       <description>
-        <p>Quelea (2024.1) stable</p>
-          <ul>
-            <li>Various minor bugfixes</li>
-            <li>Upgrade to Java21 and OpenJFX 21</li>
-            <li>Default translations now used when adding song via server</li>
-            <li>Support for bible book names in chapters in Zefania XML import</li>
-          </ul>
+        <p>Quelea (2027.0) stable</p>
+        <ul>
+          <li>Upgrade to Java25 and OpenJFX 25</li>
+          <li>New modern, clean theme</li>
+          <li>Universal search box (Ctrl/Cmd+K) to find songs, bible passages, images, videos, timers and notices, with a preview, and add them to the schedule</li>
+          <li>Search the song database by CCLI number</li>
+          <li>Printing now shows a preview of the pages first, and nothing is sent to the printer until it is approved</li>
+          <li>The printed schedule can include the song lyrics, with or without chords</li>
+          <li>Default translations now used when adding song via server</li>
+          <li>Support for bible book names in chapters in Zefania XML import</li>
+          <li>SVG (vector) logos, drawn sharply at the projector's resolution</li>
+          <li>Logo size, position and offset can be set, with a preview, from the logo button (right-click) or in the options</li>
+          <li>Fix UTF-8 filename issue with snap build</li>
+          <li>Fix issue with positions being wrong when dragging items in schedule</li>
+          <li>Fix memory use growing without limit (and Quelea hanging) when editing a theme with a video background</li>
+          <li>Theme previews that aren't on screen no longer keep playing video backgrounds in the background</li>
+          <li>Remote control theme thumbnails now show video backgrounds, and no longer need the theme window to be opened at startup</li>
+          <li>Much faster adding, editing and removing of songs with large song databases</li>
+          <li>Faster start-up with large song databases</li>
+          <li>Much faster duplicate check when importing songs</li>
+          <li>Fix new songs sometimes being saved twice</li>
+          <li>Fix changes saved just before closing Quelea sometimes being lost</li>
+          <li>Bible passages can be shown in several versions at once, in the order you choose, with a line between the versions</li>
+          <li>New Bibles tab: type a reference, or pick the book, chapter and verses from a grid, with the text of every chosen version shown before adding it. References are read the same way as in the universal search</li>
+          <li>Fix switching bible version picking verses from the wrong book when the bibles contain different books</li>
+          <li>Save notices without showing them live</li>
+          <li>Images, PDF pages and presentation slides that don't fill the projector screen now have black bars around them instead of see-through ones</li>
+          <li>Add ability to countdown to time of day</li>
+          <li>Fix Quelea freezing or crashing (mostly on macOS) when switching between video themes or while videos play or loop; theme background and logo videos now play without sound</li>
+          <li>Notices are shown on the live preview in the main window as well as on the projector</li>
+          <li>Picture-in-picture mode shows a compact Quelea logo while using other applications; hover to expand it into a live preview, or pin the preview open. The main projection can optionally remain visible; the stage view remains active.</li>
+          <li>Fix picture-in-picture staying expanded when switching from keyboard navigation back to the mouse</li>
+          <li>The song editor shows the slide being edited as it will look live, in a floating panel that can be turned off</li>
+          <li>Various minor bugfixes</li>
+        </ul>
       </description>
     </release>
+
     <release version="2024.0" date="2024-01-06">
-      <url type="details">https://github.com/quelea-projection/Quelea/blob/master/Quelea/changelogs/changelog-2024.0.txt</url>
+      <url type="details">https://raw.githubusercontent.com/quelea-projection/Quelea/638919dbff02d103463e513c9043a067ac28e0fd/Quelea/changelogs/changelog-2024.0.txtt</url>
       <description>
         <p>Quelea (2024.0) stable</p>
           <ul>
@@ -122,6 +151,7 @@
           </ul>
       </description>
     </release>
+
     <release version="2022.0" date="2022-04-29" />
     <release version="2021.0" date="2021-10-09" />
     <release version="2020.0" date="2020-08-19" />
