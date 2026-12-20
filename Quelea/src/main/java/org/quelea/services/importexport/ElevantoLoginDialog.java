@@ -152,10 +152,12 @@ public class ElevantoLoginDialog extends Stage {
     }
     
     public ElevantoLoginDialog() {
+        Utils.addIconsToStage(this);
         importDialog = null;
     }
     
     public ElevantoLoginDialog(ElevantoImportDialog importDlg) {
+        Utils.addIconsToStage(this);
         importDialog = importDlg;
         initOwner(importDialog);
     }  
@@ -193,9 +195,8 @@ public class ElevantoLoginDialog extends Stage {
                 LOGGER.log(Level.WARNING, "Error", e);
             }
         }else{
-            Runtime runtime = Runtime.getRuntime();
             try {
-                runtime.exec("xdg-open " + url);
+                new ProcessBuilder("xdg-open", url).start();
             } catch (IOException e) {
                 LOGGER.log(Level.WARNING, "Error", e);
             }

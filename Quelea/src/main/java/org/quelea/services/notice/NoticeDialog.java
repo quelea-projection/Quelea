@@ -19,13 +19,17 @@ package org.quelea.services.notice;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
+import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -64,6 +68,7 @@ public class NoticeDialog extends Stage {
     private List<NoticeDrawer> noticeDrawers;
     private final Text savedNoticesLabel;
     private Thread noticeTemplatesUpdateThread;
+    private ObservableList<Notice> readOnlyNotices;
 
     /**
      * Create a new notice dialog.
@@ -80,10 +85,7 @@ public class NoticeDialog extends Stage {
             public void handle(javafx.event.ActionEvent t) {
                 Notice notice = NoticeEntryDialog.getNotice(null, false);
                 if (notice != null) {
-                    noticeList.getItems().add(notice);
-                    for (NoticeDrawer drawer : noticeDrawers) {
-                        drawer.addNotice(notice);
-                    }
+                    addNotice(notice);
                 }
             }
         });
@@ -108,11 +110,7 @@ public class NoticeDialog extends Stage {
         removeNoticeButton.setOnAction(new EventHandler<javafx.event.ActionEvent>() {
             @Override
             public void handle(javafx.event.ActionEvent t) {
-                Notice notice = noticeList.getSelectionModel().getSelectedItem();
-                noticeList.getItems().remove(noticeList.getSelectionModel().getSelectedIndex());
-                for (NoticeDrawer drawer : noticeDrawers) {
-                    drawer.removeNotice(notice);
-                }
+                removeNotice(noticeList.getSelectionModel().getSelectedItem());
             }
         });
         getNoticesFromFile();
@@ -132,6 +130,7 @@ public class NoticeDialog extends Stage {
         mainPane.setLeft(leftPanel);
 
         noticeList = new ListView<>();
+        readOnlyNotices = FXCollections.unmodifiableObservableList(noticeList.getItems());
         noticeList.getSelectionModel().selectedItemProperty().addListener(new ChangeListener<Notice>() {
             @Override
             public void changed(ObservableValue<? extends Notice> ov, Notice t, Notice t1) {
@@ -197,11 +196,44 @@ public class NoticeDialog extends Stage {
         template.setTimes(template.getOriginalTimes());
         Notice notice = NoticeEntryDialog.getNotice(template, true);
         if (notice != null && NoticeEntryDialog.closed) {
-            noticeList.getItems().add(notice);
-            for (NoticeDrawer drawer : noticeDrawers) {
-                drawer.addNotice(notice);
-            }
+            addNotice(notice);
         }
+    }
+
+    /**
+     * Show a notice on every registered canvas and list it here.
+     * <p/>
+     * @param notice the notice to show.
+     */
+    public void addNotice(Notice notice) {
+        noticeList.getItems().add(notice);
+        for (NoticeDrawer drawer : noticeDrawers) {
+            drawer.addNotice(notice);
+        }
+    }
+
+    /**
+     * Stop showing a notice. One that is scrolling past right now finishes
+     * its pass.
+     * <p/>
+     * @param notice the notice to remove.
+     */
+    public void removeNotice(Notice notice) {
+        noticeList.getItems().removeIf(active -> active == notice);
+        for (NoticeDrawer drawer : noticeDrawers) {
+            drawer.removeNotice(notice);
+        }
+    }
+
+    /**
+     * The notices being shown, kept up to date as they are added, removed
+     * or counted down. Read-only; use {@link #addNotice} and
+     * {@link #removeNotice} to change it.
+     * <p/>
+     * @return the current notices.
+     */
+    public ObservableList<Notice> getCurrentNotices() {
+        return readOnlyNotices;
     }
 
     /**
@@ -211,15 +243,20 @@ public class NoticeDialog extends Stage {
     public void noticesUpdated() {
         Notice selected = noticeList.getSelectionModel().getSelectedItem();
         noticeList.getItems().clear();
-        Set<Notice> noticesSet = new HashSet<>();
+        // Two notices with identical contents can be queued independently.
+        // Only the same instance shared by multiple drawers is a duplicate.
+        Set<Notice> noticesSet = Collections.newSetFromMap(new IdentityHashMap<>());
         for (NoticeDrawer drawer : noticeDrawers) {
-            noticesSet.addAll(drawer.getNotices());
-        }
-        for (Notice notice : noticesSet) {
-            noticeList.getItems().add(notice);
+            for (Notice notice : drawer.getNotices()) {
+                if (noticesSet.add(notice)) {
+                    noticeList.getItems().add(notice);
+                    if (notice == selected) {
+                        noticeList.getSelectionModel().selectLast();
+                    }
+                }
+            }
         }
         NoticeEntryDialog.noticesUpdated(noticesSet);
-        noticeList.getSelectionModel().select(selected);
     }
 
     /**
@@ -245,6 +282,11 @@ public class NoticeDialog extends Stage {
     private void getNoticesFromFile() {
         noticeTemplates = new ListView<>();
         final File[] files = new File(QueleaProperties.get().getNoticeDir().getAbsolutePath()).listFiles();
+        if (files != null) {
+            // Files are named after their creation time, so this lists the
+            // saved notices in the order they were made.
+            Arrays.sort(files);
+        }
         if (noticeTemplatesUpdateThread != null && noticeTemplatesUpdateThread.isAlive()) {
             return;
         }

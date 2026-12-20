@@ -13,6 +13,7 @@ public class QueleaPropertyKeys {
     public static final String previewDivposKey = "preview.divpos";
     public static final String chosenFontsKey = "chosen.fonts";
     public static final String uniformFontSizeKey = "uniform.font.size";
+    public static final String songEditorPreviewKey = "song.editor.preview";
     public static final String showVerseNumbersKey = "show.verse.numbers";
     public static final String noticeBackgroundColourKey = "notice.background.colour";
     public static final String noticePositionKey = "notice.position";
@@ -33,6 +34,7 @@ public class QueleaPropertyKeys {
     public static final String thumbnailSizeKey = "thumbnail.size";
     public static final String planningCentrePrevDaysKey = "planning.center.prev.days";
     public static final String showExtraLivePanelToolbarOptionsKey = "show.extra.live.panel.toolbar.options";
+    public static final String hideLiveViewDuringPictureInPictureKey = "hide.live.view.during.picture.in.picture";
     public static final String linkPreviewAndLiveDividers = "link.preview.and.live.dividers";
     public static final String clearLiveOnRemoveKey = "clear.live.on.remove";
     public static final String facebookPageKey = "facebook.page";
@@ -81,17 +83,25 @@ public class QueleaPropertyKeys {
     public static final String ooPathKey = "oo.path";
     public static final String usePpKey = "use.pp";
     public static final String ppPathKey = "pp.path";
+    public static final String ppRenderKey = "pp.render";
     public static final String recPathKey = "rec.path";
     public static final String downloadPathKey = "download.path";
     public static final String convertMp3Key = "convert.mp3";
     public static final String ooOntopKey = "oo.ontop";
     public static final String logoImageLocationKey = "logo.image.location";
+    public static final String logoSizeKey = "logo.size";
+    public static final String logoPositionKey = "logo.position";
+    public static final String logoOffsetXKey = "logo.offset.x";
+    public static final String logoOffsetYKey = "logo.offset.y";
     public static final String mobLyricsPortKey = "mob.lyrics.port";
     public static final String useMobLyricsKey = "use.mob.lyrics";
     public static final String planningCenterRefreshToken = "planning.center.refresh.token";
     public static final String useRemoteControlKey = "use.remote.control";
     public static final String remoteControlPortKey = "remote.control.port";
     public static final String remoteControlPasswordKey = "remote.control.password";
+    public static final String useRemoteV2Key = "use.remote.v2";
+    public static final String remoteV2PortKey = "remote.v2.port";
+    public static final String remoteV2DevicesUiKey = "remote.v2.devices.ui";
     public static final String smallSongTextHPositionKey = "small.song.text.h.position";
     public static final String smallSongTextVPositionKey = "small.song.text.v.position";
     public static final String smallSongTextSizeKey = "small.song.text.size";
@@ -115,8 +125,18 @@ public class QueleaPropertyKeys {
     public static final String songOverflowKey = "song.overflow";
     public static final String autoDetectPortKey = "auto.detect.port";
     public static final String stageShowClockKey = "stage.show.clock";
+    public static final String stageShowTagsKey = "stage.show.tags";
     public static final String use24hClockKey = "use.24h.clock";
     public static final String splitBibleVersesKey = "split.bible.verses";
+    public static final String alwaysUseMultiBibleKey = "always.use.multi.bible";
+    public static final String multiBibleVersionsKey = "multi.bible.versions";
+    /**
+     * Only used by the options dialog, never stored: the bible versions to show,
+     * which are saved under {@link #defaultBibleKey}, {@link #alwaysUseMultiBibleKey}
+     * and {@link #multiBibleVersionsKey}.
+     */
+    public static final String bibleVersionsKey = "bible.versions";
+    public static final String bibleVersionSeparatorKey = "bible.version.separator";
     public static final String lyricWidthBoundKey = "lyric.width.bound";
     public static final String lyricHeightBoundKey = "lyric.height.bound";
     public static final String defaultSongDbUpdateKey = "default.song.db.update";
@@ -146,5 +166,7 @@ public class QueleaPropertyKeys {
     public static final String ndiOutputEnabledKey = "ndi.output.enabled";
     public static final String ndiSourceNameKey = "ndi.source.name";
     public static final String ndiFrameRateKey = "ndi.frame.rate";
+    public static final String schedulePrintContentKey = "schedule.print.content";
+    public static final String songPrintChordsKey = "song.print.chords";
 
 }

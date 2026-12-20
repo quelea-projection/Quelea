@@ -43,6 +43,7 @@ import javafx.scene.image.ImageView;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.QueleaProperties;
 import org.quelea.windows.options.customprefs.MobileServerPreference;
+import org.quelea.windows.options.customprefs.RemoteDevicesPreference;
 
 import static org.quelea.services.utils.QueleaPropertyKeys.*;
 import org.quelea.windows.style.QueleaIcon;
@@ -54,7 +55,7 @@ import org.quelea.windows.style.QueleaIcon;
  * @author Arvid
  */
 public class OptionsServerSettingsPanel {
-    private HashMap<Field, ObservableValue> bindings;
+    private HashMap<Field<?>, ObservableValue<? extends Boolean>> bindings;
     private MobileServerPreference lyricsPreference;
     private MobileServerPreference remotePreference;
     private BooleanProperty useMobileLyricsProperty;
@@ -68,13 +69,17 @@ public class OptionsServerSettingsPanel {
     private StringProperty ndiNameProperty;
     private StringField ndiNameField;
     private DoubleProperty ndiFrameRateProperty;
+    private BooleanProperty useRemoteV2Property;
+    private StringProperty remoteV2PortProperty;
+    private StringField remoteV2PortField;
+    private StringField remoteV2DevicesField;
 
     /**
      * Create the server settings panel.
      *
      * @param bindings HashMap of bindings to setup after the dialog has been created
      */
-    OptionsServerSettingsPanel(HashMap<Field, ObservableValue> bindings) {
+    OptionsServerSettingsPanel(HashMap<Field<?>, ObservableValue<? extends Boolean>> bindings) {
         this.bindings = bindings;
         lyricsPreference = new MobileServerPreference(true);
         remotePreference = new MobileServerPreference(false);
@@ -99,6 +104,14 @@ public class OptionsServerSettingsPanel {
         ndiNameField.validate(StringLengthValidator.atLeast(1, LabelGrabber.INSTANCE.getLabel("ndi.source.name.required")));
         bindings.put(ndiNameField, useNdiProperty.not());
         ndiFrameRateProperty = new SimpleDoubleProperty(QueleaProperties.get().getNdiFrameRate());
+        useRemoteV2Property = new SimpleBooleanProperty(QueleaProperties.get().getUseRemoteV2());
+        remoteV2PortProperty = new SimpleStringProperty(String.valueOf(QueleaProperties.get().getRemoteV2Port()));
+        // PreferencesFX needs its own controls; formsfx's default one breaks the dialog.
+        remoteV2PortField = Field.ofStringType(remoteV2PortProperty)
+                .render(new com.dlsc.preferencesfx.formsfx.view.controls.SimpleTextControl());
+        remoteV2PortField.validate(this::validatePortNumber);
+        bindings.put(remoteV2PortField, useRemoteV2Property.not());
+        remoteV2DevicesField = Field.ofStringType("").render(new RemoteDevicesPreference());
     }
 
     private ValidationResult validatePortNumber(String s) {
@@ -133,6 +146,15 @@ public class OptionsServerSettingsPanel {
                                 .customKey(ndiSourceNameKey),
                         Setting.of(LabelGrabber.INSTANCE.getLabel("ndi.frame.rate.label"), ndiFrameRateProperty, 5, 60, 5)
                                 .customKey(ndiFrameRateKey)
+                ),
+                Group.of(LabelGrabber.INSTANCE.getLabel("remote.v2.heading"),
+                        Setting.of(LabelGrabber.INSTANCE.getLabel("use.remote.v2.label"), useRemoteV2Property)
+                                .customKey(useRemoteV2Key),
+                        Setting.of(LabelGrabber.INSTANCE.getLabel("port.number.label"), remoteV2PortField, remoteV2PortProperty)
+                                .customKey(remoteV2PortKey),
+                        Setting.of(LabelGrabber.INSTANCE.getLabel("remote.v2.devices.label"), remoteV2DevicesField,
+                                new SimpleStringProperty(""))
+                                .customKey(remoteV2DevicesUiKey)
                 )
         );
     }

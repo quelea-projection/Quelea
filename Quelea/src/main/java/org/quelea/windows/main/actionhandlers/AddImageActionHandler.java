@@ -88,6 +88,7 @@ public class AddImageActionHandler implements EventHandler<ActionEvent> {
                                     icon.getStyleClass().add("dialog-icon-info");
                                     dialog.setGraphic(icon);
                                     StyleManager.apply(dialog.getDialogPane());
+                                    Utils.addIconsToStage((javafx.stage.Stage) dialog.getDialogPane().getScene().getWindow());
 
                                     String fallbackTitle = ImageGroupDisplayable.concatenatedFileNames(filesArray);
                                     dialog.getEditor().setText(fallbackTitle);

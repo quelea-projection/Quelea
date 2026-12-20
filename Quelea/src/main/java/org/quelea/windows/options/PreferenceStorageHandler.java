@@ -48,7 +48,11 @@ public class PreferenceStorageHandler implements StorageHandler {
     private Gson gson;
 
     public PreferenceStorageHandler(Class<?> saveClass) {
-        preferences = Preferences.userNodeForPackage(saveClass);
+        this(Preferences.userNodeForPackage(saveClass));
+    }
+
+    PreferenceStorageHandler(Preferences preferences) {
+        this.preferences = java.util.Objects.requireNonNull(preferences);
         gson = new Gson();
     }
 
@@ -171,7 +175,16 @@ public class PreferenceStorageHandler implements StorageHandler {
         if (object == null) {
             object = "";
         }
+        if (LogoOptionsGroup.isLogoKey(breadcrumb)) {
+            // Saved by LogoOptionsGroup.apply() when OK is pressed, and only if
+            // changed, never from here: this is also called with old values
+            // when the window is closed without OK.
+            return;
+        }
         switch (breadcrumb) {
+            case QueleaPropertyKeys.bibleVersionsKey:
+                QueleaProperties.get().setBibleVersions(object.toString().lines().filter(name -> !name.isBlank()).toList());
+                break;
             case QueleaPropertyKeys.languageFileKey:
                 if (object instanceof LanguageFile && !object.equals(new LanguageFile(QueleaProperties.get().getLanguageFile()))) {
                     QueleaProperties.get().setLanguageFile(((LanguageFile) object).getFile().getName());
@@ -302,6 +315,9 @@ public class PreferenceStorageHandler implements StorageHandler {
             case QueleaPropertyKeys.defaultSongDbUpdateKey:
                 QueleaProperties.get().setDefaultSongDBUpdate(!Boolean.parseBoolean(object.toString()));
                 break;
+            case QueleaPropertyKeys.remoteV2DevicesUiKey:
+                // The paired-devices list in the settings is not a setting.
+                break;
             default:
                 QueleaProperties.get().setProperty(breadcrumb, object.toString());
         }
@@ -322,6 +338,13 @@ public class PreferenceStorageHandler implements StorageHandler {
         if (breadcrumb.equals(QueleaPropertyKeys.languageFileKey)) {
             return LanguageFileManager.INSTANCE.getCurrentFile();
         }
+        if (breadcrumb.equals(QueleaPropertyKeys.bibleVersionsKey)) {
+            return String.join("\n", QueleaProperties.get().getBibleVersions());
+        }
+        if (LogoOptionsGroup.isLogoKey(breadcrumb)) {
+            // Always known (with defaults), and also changed from the logo button
+            return LogoOptionsGroup.loadValue(breadcrumb);
+        }
         String property = QueleaProperties.get().getProperty(breadcrumb);
         if (property == null) {
             return defaultObject;
@@ -329,6 +352,7 @@ public class PreferenceStorageHandler implements StorageHandler {
             switch (breadcrumb) {
                 case QueleaPropertyKeys.mobLyricsPortKey:
                 case QueleaPropertyKeys.remoteControlPortKey:
+                case QueleaPropertyKeys.remoteV2PortKey:
                     return property;
                 case QueleaPropertyKeys.uiThemeKey:
                     return UiTheme.current().getLabel();

@@ -46,24 +46,26 @@ import org.quelea.windows.style.QueleaIcon;
  * @author Arvid
  */
 public class OptionsPresentationPanel {
-    private HashMap<Field, ObservableValue> bindings;
+    private HashMap<Field<?>, ObservableValue<? extends Boolean>> bindings;
     private BooleanProperty useOOProperty;
     private StringProperty directoryChooserOOProperty;
     private BooleanProperty usePPProperty;
     private StringProperty directoryChooserPPProperty;
+    private BooleanProperty ppRenderProperty;
 
     /**
      * Create the options presentation panel.
      *
      * @param bindings HashMap of bindings to setup after the dialog has been created
      */
-    OptionsPresentationPanel(HashMap<Field, ObservableValue> bindings) {
+    OptionsPresentationPanel(HashMap<Field<?>, ObservableValue<? extends Boolean>> bindings) {
         this.bindings = bindings;
         useOOProperty = new SimpleBooleanProperty(QueleaProperties.get().getUseOO());
         directoryChooserOOProperty = new SimpleStringProperty(QueleaProperties.get().getOOPath());
 
         usePPProperty = new SimpleBooleanProperty(QueleaProperties.get().getUsePP());
         directoryChooserPPProperty = new SimpleStringProperty(QueleaProperties.get().getPPPath());
+        ppRenderProperty = new SimpleBooleanProperty(QueleaProperties.get().getPPRender());
     }
 
     public Category getPresentationsTab() {
@@ -71,7 +73,19 @@ public class OptionsPresentationPanel {
                 new DirectorySelectorPreference(LabelGrabber.INSTANCE.getLabel("browse"), null));
         bindings.put(directoryFieldOOField, useOOProperty.not());
 
-        if (!Utils.isLinux()) {
+        if (Utils.isMac()) {
+            StringField directoryFieldPPField = Field.ofStringType(directoryChooserPPProperty).render(
+                    new DirectorySelectorPreference(LabelGrabber.INSTANCE.getLabel("browse"), null));
+            bindings.put(directoryFieldPPField, usePPProperty.not());
+
+            return Category.of(LabelGrabber.INSTANCE.getLabel("presentation.options.heading"), QueleaIcon.PRESENTATION.create(),
+                    Setting.of(LabelGrabber.INSTANCE.getLabel("use.oo.label"), useOOProperty).customKey(useOoKey),
+                    Setting.of(LabelGrabber.INSTANCE.getLabel("oo.path"), directoryFieldOOField, directoryChooserOOProperty).customKey(ooPathKey),
+                    Setting.of(LabelGrabber.INSTANCE.getLabel("use.pp.label"), usePPProperty).customKey(usePpKey),
+                    Setting.of(LabelGrabber.INSTANCE.getLabel("pp.path"), directoryFieldPPField, directoryChooserPPProperty).customKey(ppPathKey),
+                    Setting.of(LabelGrabber.INSTANCE.getLabel("pp.render.label"), ppRenderProperty).customKey(ppRenderKey)
+            );
+        } else if (!Utils.isLinux()) {
             StringField directoryFieldPPField = Field.ofStringType(directoryChooserPPProperty).render(
                     new DirectorySelectorPreference(LabelGrabber.INSTANCE.getLabel("browse"), null));
             bindings.put(directoryFieldPPField, usePPProperty.not());

@@ -22,22 +22,28 @@ import javafx.geometry.Bounds;
 import javafx.scene.paint.Color;
 import org.quelea.data.bible.Bible;
 import org.quelea.data.displayable.TextAlignment;
+import org.quelea.data.logo.LogoPosition;
+import org.quelea.data.logo.LogoSettings;
 import org.quelea.services.languages.spelling.Dictionary;
 import org.quelea.services.languages.spelling.DictionaryManager;
 import org.quelea.services.notice.NoticeDrawer.NoticePosition;
+import org.quelea.services.print.SchedulePrintContent;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Level;
 
 import static org.quelea.services.utils.QueleaPropertyKeys.activeSelectionColorKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.additionalLineSpacingKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.advanceOnLiveKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.alwaysUseMultiBibleKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.autoDetectPortKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.bibleVersionSeparatorKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.autoTranslateKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.autoplayVidKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.blackFadeDurationKey;
@@ -70,6 +76,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.feedbackLocationKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.globalBibleThemeFileKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.globalSongThemeFileKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.godWordsKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.hideLiveViewDuringPictureInPictureKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.inactiveSelectionColorKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.itemThemeOverrideKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.languageFileKey;
@@ -80,6 +87,10 @@ import static org.quelea.services.utils.QueleaPropertyKeys.libraryDivposKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.linkPreviewAndLiveDividers;
 import static org.quelea.services.utils.QueleaPropertyKeys.logoFadeDurationKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.logoImageLocationKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.logoOffsetXKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.logoOffsetYKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.logoPositionKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.logoSizeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.lyricHeightBoundKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.lyricWidthBoundKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.lyricsTextBackgroundColor;
@@ -94,6 +105,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.mobLyricsPortKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.ndiFrameRateKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.ndiOutputEnabledKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.ndiSourceNameKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.multiBibleVersionsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.noticeBackgroundColourKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.noticeBoxHeightKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.noticeBoxSpeedKey;
@@ -108,6 +120,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.phonehomeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.planningCenterRefreshToken;
 import static org.quelea.services.utils.QueleaPropertyKeys.planningCentrePrevDaysKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.ppPathKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.ppRenderKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.preliveDivposKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.previewDivposKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.previewOnImageChangeKey;
@@ -119,6 +132,8 @@ import static org.quelea.services.utils.QueleaPropertyKeys.queleaSongpackExtensi
 import static org.quelea.services.utils.QueleaPropertyKeys.recPathKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPasswordKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.remoteControlPortKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.remoteV2PortKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.useRemoteV2Key;
 import static org.quelea.services.utils.QueleaPropertyKeys.sceneInfoKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.scheduleEmbedMediaKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.showExtraLivePanelToolbarOptionsKey;
@@ -145,6 +160,8 @@ import static org.quelea.services.utils.QueleaPropertyKeys.stageLyricsColorKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.stageModeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.stageScreenKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.stageShowChordsKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.schedulePrintContentKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.songPrintChordsKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.stageShowClockKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.stageTextAlignmentKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.textShadowKey;
@@ -152,6 +169,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.thumbnailSizeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.translateClientIdKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.translateClientSecretKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.translationFontSizeOffsetKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.songEditorPreviewKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.uniformFontSizeKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.use24hClockKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.useAutoExtendKey;
@@ -171,6 +189,7 @@ import static org.quelea.services.utils.QueleaPropertyKeys.webProxyUserKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.webRefreshRateKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.websiteLocationKey;
 import static org.quelea.services.utils.QueleaPropertyKeys.wikiPageKey;
+import static org.quelea.services.utils.QueleaPropertyKeys.stageShowTagsKey;
 
 /**
  * Manages the properties specific to Quelea.
@@ -180,7 +199,11 @@ import static org.quelea.services.utils.QueleaPropertyKeys.wikiPageKey;
  */
 public final class QueleaProperties extends SortedProperties {
 
-    public static final Version VERSION = new Version("2027.0", VersionType.CI);
+    public static final Version VERSION = new Version("2027.2", VersionType.CI);
+    /**
+     * The logo shown when the user hasn't chosen one.
+     */
+    public static final String DEFAULT_LOGO_LOCATION = "icons/logo default.png";
     private static QueleaProperties INSTANCE;
     private String userHome;
 
@@ -227,6 +250,11 @@ public final class QueleaProperties extends SortedProperties {
         } catch (IOException ex) {
 //            LOGGER.log(Level.WARNING, "Couldn't store properties", ex);
         }
+    }
+
+    /** Persist the current in-memory properties after a batch of changes. */
+    public void save() {
+        write();
     }
 
     /**
@@ -509,6 +537,25 @@ public final class QueleaProperties extends SortedProperties {
      */
     public void setUseUniformFontSize(boolean val) {
         setProperty(uniformFontSizeKey, Boolean.toString(val));
+    }
+
+    /**
+     * Whether the song editor shows a preview of the slides beside the lyrics.
+     *
+     * @return true to show the preview (hidden by default.)
+     */
+    public boolean getShowSongEditorPreview() {
+        return Boolean.parseBoolean(getProperty(songEditorPreviewKey, "false"));
+    }
+
+    /**
+     * Set whether the song editor shows a preview of the slides beside the
+     * lyrics.
+     *
+     * @param val true to show the preview.
+     */
+    public void setShowSongEditorPreview(boolean val) {
+        setProperty(songEditorPreviewKey, Boolean.toString(val));
     }
 
     /**
@@ -926,6 +973,11 @@ public final class QueleaProperties extends SortedProperties {
         return Boolean.parseBoolean(getProperty(showExtraLivePanelToolbarOptionsKey, "false"));
     }
 
+    /** Whether PiP temporarily hides Quelea's main projection window. */
+    public boolean getHideLiveViewDuringPictureInPicture() {
+        return Boolean.parseBoolean(getProperty(hideLiveViewDuringPictureInPictureKey, "true"));
+    }
+
     /**
      * Set the show extra live panel toolbar options setting.
      * <p>
@@ -1081,6 +1133,28 @@ public final class QueleaProperties extends SortedProperties {
         write();
     }
 
+    /**
+     * Get whether we should display song section tags in stage view.
+     * <p>
+     *
+     * @return true if they should be displayed, false otherwise.
+     */
+    public boolean getStageShowTags() {
+        return Boolean.parseBoolean(getProperty(stageShowTagsKey, "false"));
+    }
+
+    /**
+     * Set whether we should display song section tags in stage view.
+     * <p>
+     *
+     * @param showTags true if they should be displayed, false otherwise.
+     */
+    public void setStageShowTags(boolean showTags) {
+        setProperty(stageShowTagsKey, Boolean.toString(showTags));
+        write();
+    }
+    
+    
     /**
      * Determine whether we should phone home at startup with anonymous
      * information. Simply put phonehome=false in the properties file to disable
@@ -2023,6 +2097,26 @@ public final class QueleaProperties extends SortedProperties {
     }
 
     /**
+     * Get whether PowerPoint itself should render the slides of presentations
+     * (macOS), instead of Quelea's own rendering.
+     *
+     * @return true to let PowerPoint render the slides.
+     */
+    public boolean getPPRender() {
+        return Boolean.parseBoolean(getProperty(ppRenderKey, "false"));
+    }
+
+    /**
+     * Set whether PowerPoint itself should render the slides of presentations.
+     *
+     * @param val true to let PowerPoint render the slides.
+     */
+    public void setPPRender(boolean val) {
+        setProperty(ppRenderKey, Boolean.toString(val));
+        write();
+    }
+
+    /**
      * Get the path to the PowerPoint installation on this machine.
      * <p/>
      *
@@ -2137,7 +2231,77 @@ public final class QueleaProperties extends SortedProperties {
      * @return the logo image
      */
     public String getLogoImageURI() {
-        return new File(getProperty(logoImageLocationKey, "icons/logo default.png")).toURI().toString();
+        return new File(getLogoImageLocation()).toURI().toString();
+    }
+
+    /**
+     * Return the location (file path) of the logo image, which may be relative
+     * to the Quelea directory.
+     * <p>
+     *
+     * @return the path of the logo image, never empty.
+     */
+    public String getLogoImageLocation() {
+        String location = getProperty(logoImageLocationKey, "");
+        if (location.trim().isEmpty()) {
+            return DEFAULT_LOGO_LOCATION;
+        }
+        return location;
+    }
+
+    /**
+     * Get how the logo is placed on the screen (size, position and offset).
+     * Anything that isn't set yet gives the original behaviour: the logo
+     * fills as much of the screen as it can, centred.
+     * <p>
+     *
+     * @return the logo settings.
+     */
+    public LogoSettings getLogoSettings() {
+        return new LogoSettings(
+                parseDouble(getProperty(logoSizeKey), LogoSettings.DEFAULT.size()),
+                LogoPosition.parse(getProperty(logoPositionKey)),
+                parseDouble(getProperty(logoOffsetXKey), 0),
+                parseDouble(getProperty(logoOffsetYKey), 0));
+    }
+
+    /**
+     * Set how the logo is placed on the screen, and save it.
+     * <p>
+     *
+     * @param settings the new logo settings.
+     */
+    public void setLogoSettings(LogoSettings settings) {
+        setLogoSettings(settings, true);
+    }
+
+    /**
+     * Set how the logo is placed on the screen.
+     * <p>
+     *
+     * @param settings the new logo settings.
+     * @param save     true to also write the properties file, false to only
+     *                 change them in memory (e.g. while a slider is dragged).
+     */
+    public void setLogoSettings(LogoSettings settings, boolean save) {
+        setProperty(logoSizeKey, Double.toString(settings.size()));
+        setProperty(logoPositionKey, settings.position().name());
+        setProperty(logoOffsetXKey, Double.toString(settings.offsetX()));
+        setProperty(logoOffsetYKey, Double.toString(settings.offsetY()));
+        if (save) {
+            write();
+        }
+    }
+
+    private static double parseDouble(String value, double fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            return Double.parseDouble(value.trim());
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
     }
 
     /**
@@ -2249,6 +2413,45 @@ public final class QueleaProperties extends SortedProperties {
     public void setRemoteControlPassword(String text) {
         setProperty(remoteControlPasswordKey, text);
         write();
+    }
+
+    /**
+     * Determine whether the v2 remote control server (JSON API and
+     * WebSocket events) should be started. Off by default.
+     *
+     * @return true if it should be started.
+     */
+    public boolean getUseRemoteV2() {
+        return Boolean.parseBoolean(getProperty(useRemoteV2Key, "false"));
+    }
+
+    public void setUseRemoteV2(boolean val) {
+        setProperty(useRemoteV2Key, Boolean.toString(val));
+        write();
+    }
+
+    /**
+     * @return the port of the v2 remote control server.
+     */
+    public int getRemoteV2Port() {
+        try {
+            return Integer.parseInt(getProperty(remoteV2PortKey, "1113"));
+        } catch (NumberFormatException e) {
+            return 1113;
+        }
+    }
+
+    public void setRemoteV2Port(int port) {
+        setProperty(remoteV2PortKey, Integer.toString(port));
+        write();
+    }
+
+
+    /**
+     * @return the file the v2 remote control keeps paired devices in.
+     */
+    public File getRemoteV2DevicesFile() {
+        return new File(getQueleaUserHome(), "remote-devices.json");
     }
 
     public String getRemoteControlPassword() {
@@ -2535,6 +2738,79 @@ public final class QueleaProperties extends SortedProperties {
         write();
     }
 
+    /**
+     * Determine whether new passages should be shown in the versions from
+     * {@link #getMultiBibleVersions()} as well.
+     *
+     * @return true if they should, false otherwise.
+     */
+    public boolean getAlwaysUseMultiBible() {
+        return Boolean.parseBoolean(getProperty(alwaysUseMultiBibleKey, "false"));
+    }
+
+    /**
+     * Get the names of the bibles to show new passages in. Stored one per line,
+     * as a bible name can contain anything else.
+     *
+     * @return the names, in display order.
+     */
+    public List<String> getMultiBibleVersions() {
+        String versions = getProperty(multiBibleVersionsKey, "");
+        return versions.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(versions.split("\n")));
+    }
+
+    /**
+     * Get the bible versions new passages are shown in: the default bible,
+     * followed by the other versions if they're always used.
+     *
+     * @return the names, in display order. Empty if there's no default bible.
+     */
+    public List<String> getBibleVersions() {
+        List<String> ret = new ArrayList<>();
+        String defaultBible = getDefaultBible();
+        if (defaultBible == null || defaultBible.isEmpty()) {
+            return ret;
+        }
+        ret.add(defaultBible);
+        if (getAlwaysUseMultiBible()) {
+            for (String name : getMultiBibleVersions()) {
+                if (!ret.contains(name)) {
+                    ret.add(name);
+                }
+            }
+        }
+        return ret;
+    }
+
+    /**
+     * Set the bible versions new passages are shown in. The first one becomes
+     * the default bible. With only one, the other versions chosen before are
+     * kept, just not used, so they come back if more versions are chosen
+     * again.
+     *
+     * @param names the names, in display order.
+     */
+    public void setBibleVersions(List<String> names) {
+        if (names.isEmpty()) {
+            return;
+        }
+        setProperty(defaultBibleKey, names.getFirst());
+        setProperty(alwaysUseMultiBibleKey, Boolean.toString(names.size() > 1));
+        if (names.size() > 1) {
+            setProperty(multiBibleVersionsKey, String.join("\n", names.subList(1, names.size())));
+        }
+    }
+
+    /**
+     * Determine whether a line should be drawn between bible versions shown
+     * on the same slide (with a smaller gap than the empty line otherwise.)
+     *
+     * @return true if it should, false otherwise.
+     */
+    public boolean getBibleVersionSeparator() {
+        return Boolean.parseBoolean(getProperty(bibleVersionSeparatorKey, "true"));
+    }
+
     public boolean getBibleSplitVerses() {
         return Boolean.parseBoolean(getProperty(splitBibleVersesKey, "false"));
     }
@@ -2762,5 +3038,43 @@ public final class QueleaProperties extends SortedProperties {
 
     public boolean getDisableDirectShowForWVC1() {
         return Boolean.parseBoolean(getProperty(disableDirectShowForWVC1Key, "true"));
+    }
+
+    /**
+     * Get what was last chosen to be printed with a schedule.
+     *
+     * @return what to print with a schedule (the overview by default.)
+     */
+    public SchedulePrintContent getSchedulePrintContent() {
+        return SchedulePrintContent.fromName(getProperty(schedulePrintContentKey));
+    }
+
+    /**
+     * Set what should be printed with a schedule.
+     *
+     * @param content what to print with a schedule.
+     */
+    public void setSchedulePrintContent(SchedulePrintContent content) {
+        setProperty(schedulePrintContentKey, content.name());
+        write();
+    }
+
+    /**
+     * Get whether chords were last chosen to be printed with a song.
+     *
+     * @return true if chords should be printed with a song.
+     */
+    public boolean getPrintSongChords() {
+        return Boolean.parseBoolean(getProperty(songPrintChordsKey, "false"));
+    }
+
+    /**
+     * Set whether chords should be printed with a song.
+     *
+     * @param printChords true if chords should be printed with a song.
+     */
+    public void setPrintSongChords(boolean printChords) {
+        setProperty(songPrintChordsKey, Boolean.toString(printChords));
+        write();
     }
 }

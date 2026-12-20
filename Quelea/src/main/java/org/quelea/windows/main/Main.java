@@ -21,8 +21,6 @@ import javafx.application.Platform;
 import javafx.collections.ObservableList;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
-import org.freedesktop.gstreamer.Gst;
-import org.freedesktop.gstreamer.Version;
 import org.javafx.dialog.Dialog;
 import org.quelea.data.bible.BibleManager;
 import org.quelea.data.db.SongManager;
@@ -31,6 +29,16 @@ import org.quelea.server.AutoDetectServer;
 import org.quelea.server.MobileLyricsServer;
 import org.quelea.server.RemoteControlServer;
 import org.quelea.services.ndi.NdiOutput;
+import org.quelea.server.v2.DeviceRegistry;
+import org.quelea.server.v2.PairingService;
+import org.quelea.windows.options.customprefs.RemotePairingRequestDialog;
+import org.quelea.server.v2.RemoteAnnouncer;
+import org.quelea.server.v2.LanAddress;
+import java.util.Optional;
+import java.net.UnknownHostException;
+import java.net.InetAddress;
+import org.quelea.server.v2.RemoteApiServer;
+import org.quelea.server.v2.RemoteCore;
 import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.FontInstaller;
 import org.quelea.services.utils.GStreamerInitState;
@@ -111,7 +119,7 @@ public final class Main extends Application {
                 else {
                     GStreamerUtils.configurePaths();
                     try {
-                        Gst.init(Version.BASELINE, "Quelea");
+                        GStreamerUtils.init("Quelea");
                         GStreamerUtils.setFeaturePriorities();
                         gok = true;
                     } catch (UnsatisfiedLinkError err) {
@@ -121,9 +129,12 @@ public final class Main extends Application {
                 }
                 GStreamerInitState.INIT_SUCCESS = gok;
                 final boolean gstreamerOk = gok;
+                splashWindow.setProgress(0.12);
 
                 new FontInstaller().setupBundledFonts();
+                splashWindow.setProgress(0.20);
                 new UserFileChecker(QueleaProperties.get().getQueleaUserHome()).checkUserFiles();
+                splashWindow.setProgress(0.28);
 
                 final ObservableList<Screen> monitors = Screen.getScreens();
                 LOGGER.log(Level.INFO, "Number of displays: {0}", monitors.size());
@@ -173,6 +184,7 @@ public final class Main extends Application {
                 } else {
                     LOGGER.log(Level.INFO, "Auto-detect servers disabled");
                 }
+                splashWindow.setProgress(0.38);
 
                 if (QueleaProperties.get().getWebProxyHost() != null && QueleaProperties.get().getWebProxyPort() != null && QueleaProperties.get().getWebProxyUser() != null && QueleaProperties.get().getWebProxyPassword() != null) {
                     System.setProperty("http.proxyHost", QueleaProperties.get().getWebProxyHost());
@@ -200,6 +212,12 @@ public final class Main extends Application {
                 }
 
                 Platform.runLater(() -> {
+                    if (lyricsHidden) {
+                        // Prepare the unused projection canvas before anything
+                        // goes live. PiP can then mirror it without redrawing
+                        // or restarting the currently running media or timer.
+                        MainWindow.prepareHiddenPictureInPictureSource(fullScreenWindow);
+                    }
                     QueleaApp.get().setProjectionWindow(fullScreenWindow);
                 });
 
@@ -224,6 +242,7 @@ public final class Main extends Application {
                 Platform.runLater(() -> {
                     QueleaApp.get().setStageWindow(stageWindow);
                 });
+                splashWindow.setProgress(0.48);
 
                 backgroundExecutor.submit(() -> {
                     LOGGER.log(Level.INFO, "Loading bibles");
@@ -237,9 +256,12 @@ public final class Main extends Application {
                         System.exit(1);
                     });
                 }
+                splashWindow.setProgress(0.60);
                 OOUtils.attemptInit();
+                splashWindow.setProgress(0.66);
                 Platform.runLater(() -> {
                     mainWindow = new MainWindow(true, gstreamerOk);
+                    splashWindow.setProgress(0.85);
                 });
 
                 backgroundExecutor.submit(() -> {
@@ -251,6 +273,7 @@ public final class Main extends Application {
                     mainWindow.getMainPanel().getLivePanel().registerDisplayCanvas(fullScreenWindow.getCanvas());
                     mainWindow.getMainPanel().getLivePanel().registerDisplayWindow(fullScreenWindow);
                     mainWindow.getNoticeDialog().registerCanvas(fullScreenWindow.getCanvas());
+                    mainWindow.getMainPanel().getLivePanel().mirrorNotices(fullScreenWindow.getCanvas().getNoticeDrawer());
                     if (lyricsHidden) {
                         fullScreenWindow.hide();
                     } else {
@@ -264,11 +287,13 @@ public final class Main extends Application {
                         stageWindow.show();
                     }
                     NdiOutput.INSTANCE.applySettings();
+                    splashWindow.setProgress(0.94);
                 });
 
                 LOGGER.log(Level.INFO, "Adding shortcuts.");
                 Platform.runLater(() -> {
                     new ShortcutManager().addShortcuts(mainWindow);
+                    splashWindow.setProgress(0.97);
                 });
                 LOGGER.log(Level.INFO, "Loaded everything.");
 
@@ -297,7 +322,7 @@ public final class Main extends Application {
                     }
                 }
 
-                Platform.runLater(() -> {
+                Platform.runLater(() -> splashWindow.finish(() -> {
                     splashWindow.hide();
                     mainWindow.getMainPanel().setSliderPos();
                     if (!Utils.isLinux()) {
@@ -324,7 +349,10 @@ public final class Main extends Application {
                     }
                     mainWindow.show();
                     QueleaApp.get().doneLoading();
-                });
+                    if (QueleaProperties.get().getUseRemoteV2()) {
+                        startRemoteV2(mainWindow);
+                    }
+                }));
             } catch (Throwable ex) {
                 LOGGER.log(Level.SEVERE, "Uncaught exception during application start-up", ex);
                 Platform.runLater(() -> {
@@ -341,6 +369,59 @@ public final class Main extends Application {
      *
      * @param numMonitors the number of monitors.
      */
+    /**
+     * Start the v2 remote control server off the FX thread, once the main
+     * window exists.
+     *
+     * @param window the main window.
+     */
+    private void startRemoteV2(MainWindow window) {
+        Thread starter = new Thread(() -> {
+            int port = QueleaProperties.get().getRemoteV2Port();
+            LOGGER.log(Level.INFO, "Starting remote control v2 server on {0}", port);
+            try {
+                RemoteCore core = RemoteCore.install(window);
+                DeviceRegistry devices = new DeviceRegistry(QueleaProperties.get().getRemoteV2DevicesFile().toPath());
+                PairingService pairing = new PairingService(devices);
+                RemoteApiServer server = new RemoteApiServer(
+                        new RemoteApiServer.Config(port, QueleaProperties.get().getUseMobLyrics(),
+                                QueleaProperties.VERSION.getVersionString(), java.nio.file.Path.of("server", "v2")),
+                        core.control(), core.bus(), devices, pairing);
+                server.start();
+                QueleaApp.get().setRemoteV2Server(server);
+                // A device asking to pair: ask in Quelea.
+                pairing.addRequestListener(request -> Platform.runLater(
+                        () -> RemotePairingRequestDialog.ask(window, pairing, request)));
+                announceRemoteV2(server);
+            } catch (Exception ex) {
+                LOGGER.log(Level.WARNING, "Couldn't start remote control v2 server", ex);
+            }
+        }, "remote-v2-start");
+        starter.setDaemon(true);
+        starter.start();
+    }
+
+    /**
+     * Announce the v2 server on the network (mDNS), on the address the
+     * pairing QR code uses.
+     */
+    private static void announceRemoteV2(RemoteApiServer server) {
+        Optional<InetAddress> address = LanAddress.find();
+        if (address.isEmpty()) {
+            LOGGER.log(Level.INFO, "No network address, not announcing remote control v2");
+            return;
+        }
+        String hostName;
+        try {
+            hostName = InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException ex) {
+            hostName = null;
+        }
+        RemoteAnnouncer announcer = new RemoteAnnouncer();
+        server.closeOnStop(announcer);
+        announcer.start(address.get(), hostName, server.getPort(), 0, QueleaProperties.VERSION.getVersionString());
+    }
+
     private void showMonitorWarning(int numMonitors) {
         if (numMonitors <= 1 && QueleaProperties.get().showSingleMonitorWarning()) {
             Dialog.showWarning(LabelGrabber.INSTANCE.getLabel("one.monitor.title"), LabelGrabber.INSTANCE.getLabel("one.monitor.warning"));

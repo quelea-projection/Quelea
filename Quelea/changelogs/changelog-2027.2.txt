@@ -1,0 +1,3 @@
+quelea (2027.2) development
+
+  * Send projector output over NDI to OBS Studio and other software (requires the NDI Runtime)

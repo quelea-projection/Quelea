@@ -2,14 +2,17 @@ package org.quelea.services.utils;
 
 import com.sun.jna.Platform;
 import com.sun.jna.platform.win32.Kernel32;
+import org.freedesktop.gstreamer.Gst;
 import org.freedesktop.gstreamer.PluginFeature;
 import org.freedesktop.gstreamer.Registry;
+import org.freedesktop.gstreamer.Version;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -22,6 +25,30 @@ public class GStreamerUtils {
     private static final Logger LOGGER = LoggerUtils.getLogger();
 
     private GStreamerUtils() {
+    }
+
+    /**
+     * Initialise GStreamer. Call {@link #configurePaths()} first.
+     * <p>
+     * Segfault trapping is turned off: while GStreamer loads a plugin (at
+     * start-up, and whenever an element from a plugin that isn't loaded yet is
+     * first needed, e.g. a decoder) it installs a process-wide SIGSEGV
+     * handler that exits the process. The JVM uses SIGSEGV internally (e.g. for
+     * implicit null checks in compiled code) on any thread, so a JVM that
+     * happened to raise one in that window was killed with "Caught a
+     * segmentation fault while loading plugin file: (null)" and exit code 255.
+     *
+     * @param programName the program name passed to GStreamer.
+     */
+    public static void init(String programName) {
+        if (Platform.isWindows()) {
+            // gst1-java reads this when it initializes its callback handlers.
+            // If a streaming thread stays attached after a callback, JNA can
+            // call DetachCurrentThread from DLL_THREAD_DETACH while holding
+            // the Windows loader lock, deadlocking a JVM that is exiting.
+            System.setProperty("glib.detachCallbackThreads", "true");
+        }
+        Gst.init(Version.BASELINE, programName, "--gst-disable-segtrap");
     }
 
     /**
@@ -103,17 +130,35 @@ public class GStreamerUtils {
      * @return location or empty string
      */
     private static String findWindowsLocation() {
+        return findWindowsLocation(System.getenv(), Platform.is64Bit());
+    }
+
+    static String findWindowsLocation(Map<String, String> environment, boolean is64Bit) {
         List<String> options = new ArrayList<>();
-        options.add(getenv("GSTREAMER_1_0_ROOT_MSVC_X86_64"));
-        options.add(getenv("GSTREAMER_1_0_ROOT_MINGW_X86_64"));
-        options.add(getenv("GSTREAMER_1_0_ROOT_X86_64"));
+        options.add(environment.get("GSTREAMER_1_0_ROOT_MSVC_X86_64"));
+        options.add(environment.get("GSTREAMER_1_0_ROOT_MINGW_X86_64"));
+        options.add(environment.get("GSTREAMER_1_0_ROOT_X86_64"));
+        String localAppData = environment.get("LOCALAPPDATA");
+        if (localAppData != null && !localAppData.isBlank()) {
+            options.add(Path.of(localAppData, "Programs", "gstreamer", "1.0", "msvc_x86_64").toString());
+            options.add(Path.of(localAppData, "Programs", "gstreamer", "1.0", "mingw_x86_64").toString());
+        }
+        String programFiles = environment.get("ProgramFiles");
+        if (programFiles != null && !programFiles.isBlank()) {
+            options.add(Path.of(programFiles, "gstreamer", "1.0", "msvc_x86_64").toString());
+            options.add(Path.of(programFiles, "gstreamer", "1.0", "mingw_x86_64").toString());
+        }
         options.add("C:\\Program Files\\gstreamer\\1.0\\msvc_x86_64");
         options.add("C:\\Program Files\\gstreamer\\1.0\\mingw_x86_64");
         options.add("C:\\gstreamer\\1.0\\msvc_x86_64");
         options.add("C:\\gstreamer\\1.0\\mingw_x86_64");
 
-        if (Platform.is64Bit()) {
-            return options.stream().filter(Objects::nonNull).map(p -> p.endsWith("\\") ? p + "bin\\" : p + "\\bin\\").filter(p -> Files.exists(Path.of(p))).findFirst().orElse("");
+        if (is64Bit) {
+            return options.stream().filter(Objects::nonNull).filter(p -> !p.isBlank())
+                    .map(p -> Path.of(p, "bin"))
+                    .filter(Files::isDirectory)
+                    .map(p -> p.toString() + File.separator)
+                    .findFirst().orElse("");
         } else {
             return "";
         }

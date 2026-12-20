@@ -18,13 +18,11 @@
 package org.quelea.windows.main.actionhandlers;
 
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.quelea.data.ThemeDTO;
 import org.quelea.data.bible.Bible;
+import org.quelea.data.bible.BibleBook;
+import org.quelea.data.bible.BibleChapter;
 import org.quelea.data.bible.BibleVerse;
 import org.quelea.data.displayable.BiblePassage;
 import org.quelea.data.displayable.Displayable;
@@ -40,20 +38,25 @@ public class AddBibleVerseHandler {
 
     public void add() {
         ScheduleList sl = QueleaApp.get().getMainWindow().getMainPanel().getSchedulePanel().getScheduleList();
-        Set<Bible> current = new HashSet<>();
-        Displayable d = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel().getDisplayable();
-        if (d instanceof BiblePassage) {
-            current.add(((BiblePassage) d).getVerses()[0].getChapter().getBook().getBible());
+        var live = QueleaApp.get().getMainWindow().getMainPanel().getLivePanel();
+        Displayable d = live.getDisplayable();
+        if (d instanceof BiblePassage passage) {
+            add(sl, passage, live.getScheduleItem());
         }
-        Bible b = null;
-        if (current.size() == 1) {
-            b = current.iterator().next();
+    }
+
+    void add(ScheduleList sl, BiblePassage passage) {
+        add(sl, passage, null);
+    }
+
+    void add(ScheduleList sl, BiblePassage passage, IndexedDisplayable occurrence) {
+        if (passage.getVerses().length == 0) {
+            return;
         }
+        Bible b = passage.getVerses()[0].getChapter().getBook().getBible();
         if (b == null) {
             return;
         }
-        Map<BiblePassage, BiblePassage> replaceMap = new IdentityHashMap<>();
-        BiblePassage passage = (BiblePassage) d;
         ThemeDTO theme = passage.getTheme();
         List<BibleVerse> newVerses = new ArrayList<>();
         int lastNumber = 0;
@@ -63,15 +66,20 @@ public class AddBibleVerseHandler {
             int verseNum = bv.getNum();
             int chapterNum = bv.getChapter().getNum();
             int bookNum = bv.getChapter().getBook().getBookNumber();
-            newVerses.add(b.getBooks()[bookNum - 1].getChapter(chapterNum - 1).getVerse(verseNum));
+            BibleBook book = b.getBookByNumber(bookNum);
+            newVerses.add(book.getChapter(chapterNum - 1).getVerse(verseNum));
             if (i == passage.getVerses().length - 1) {
-                newVerses.add(b.getBooks()[bookNum - 1].getChapter(chapterNum - 1).getVerse(verseNum + 1));
+                newVerses.add(book.getChapter(chapterNum - 1).getVerse(verseNum + 1));
             }
             if (newVerses.get(newVerses.size() - 1) != null) {
                 lastNumber = verseNum + 1;
             } else if (newVerses.get(newVerses.size() - 1) == null) {
                 newVerses.remove(newVerses.size() - 1);
-                newVerses.add(b.getBooks()[bookNum - 1].getChapter(chapterNum).getVerse(1));
+                BibleChapter nextChapter = book.getChapter(chapterNum);
+                if (nextChapter == null) { //Already at the end of the book
+                    return;
+                }
+                newVerses.add(nextChapter.getVerse(1));
                 chapter = bv.getChapter().getNum() + 1;
                 lastNumber = 1;
             }
@@ -101,16 +109,17 @@ public class AddBibleVerseHandler {
             }
         }
         String summary = firstVerse.getChapter().getBook() + " " + passageNumber + "\n" + b.getBibleName();
-        replaceMap.put(passage, new BiblePassage(summary, newVerses.toArray(new BibleVerse[0]), theme, passage.getMulti()));
-        sl.getSelectionModel().clearSelection();
-        int index = -1;
-        for (BiblePassage key : replaceMap.keySet()) {
-            index = sl.indexOf(key);
-            if (index != -1) {
-                sl.getItems().remove(index);
-                sl.getItems().add(index, new IndexedDisplayable(replaceMap.get(key), index));
+        BiblePassage replacement = new BiblePassage(summary, newVerses.toArray(new BibleVerse[0]), theme, passage.getMulti());
+        if (passage.isParallel()) {
+            replacement = replacement.withVersions(passage.getBibleVersions(), passage.getChosenReferences());
+            if (replacement == null) {
+                return;
             }
         }
+        int index = occurrence == null ? sl.indexOfDisplayableIdentity(passage) : sl.indexOfOccurrence(occurrence);
+        IndexedDisplayable original = index < 0 ? null : sl.getItems().get(index);
+        sl.getSelectionModel().clearSelection();
+        index = sl.replaceItem(original, replacement);
         if (index != -1) {
             sl.getSelectionModel().clearAndSelect(index);
         }

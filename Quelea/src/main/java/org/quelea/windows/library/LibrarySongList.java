@@ -18,6 +18,8 @@
 package org.quelea.windows.library;
 
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -111,32 +113,7 @@ public class LibrarySongList extends StackPane {
                     if (empty) {
                         setGraphic(null);
                     } else {
-                        HBox textBox = new HBox();
-                        if (item.getLastSearch() == null) {
-                            Text text = new Text(item.getTitle());
-                            text.getStyleClass().add("text");
-                            textBox.getChildren().add(text);
-                        } else {
-                            int startIndex = item.getTitle().toLowerCase().indexOf(item.getLastSearch().toLowerCase());
-                            if (startIndex == -1) {
-                                Text text = new Text(item.getTitle());
-                                text.getStyleClass().add("text");
-                                textBox.getChildren().add(text);
-                            } else {
-                                Text initText = new Text(item.getTitle().substring(0, startIndex));
-                                initText.getStyleClass().add("text");
-                                textBox.getChildren().add(initText);
-                                String boldTextStr = item.getTitle().substring(startIndex, startIndex + item.getLastSearch().length());
-                                Text boldText = new Text(boldTextStr);
-                                boldText.getStyleClass().add("search-match");
-                                boldText.getStyleClass().add("text");
-                                textBox.getChildren().add(boldText);
-                                Text plainText = new Text(item.getTitle().substring(startIndex + item.getLastSearch().length()));
-                                plainText.getStyleClass().add("text");
-                                textBox.getChildren().add(plainText);
-                            }
-                        }
-                        setGraphic(textBox);
+                        setGraphic(titleGraphic(item.getTitle(), item.getLastSearch()));
                     }
                 }
             };
@@ -157,11 +134,12 @@ public class LibrarySongList extends StackPane {
                 if (!toDrag.isEmpty()) {
                     Dragboard db = cell.startDragAndDrop(TransferMode.ANY);
                     ClipboardContent content = new ClipboardContent();
-                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(toDrag.stream().map(x->new IndexedDisplayable(x, -1)).toList()));
+                    content.put(SongDisplayable.SONG_DISPLAYABLE_FORMAT, new SongDisplayableList(toDrag.stream().map(x -> new IndexedDisplayable(x, -1)).toList()).copy().startDrag());
                     db.setContent(content);
                 }
                 event.consume();
             });
+            cell.setOnDragDone(event -> SongDisplayableList.endDrag());
             return cell;
         };
         popupMenu = new LibraryPopupMenu();
@@ -194,6 +172,33 @@ public class LibrarySongList extends StackPane {
         }
         new Thread(this::refresh).start();
         SongManager.get().registerDatabaseListener(this::refresh);
+    }
+
+    static HBox titleGraphic(String title, String search) {
+        HBox box = new HBox();
+        int start = -1;
+        if (search != null && !search.isEmpty()) {
+            for (int i = 0; i <= title.length() - search.length(); i++) {
+                if (title.regionMatches(true, i, search, 0, search.length())) {
+                    start = i;
+                    break;
+                }
+            }
+        }
+        if (start < 0) {
+            Text text = new Text(title);
+            text.getStyleClass().add("text");
+            box.getChildren().add(text);
+        } else {
+            Text before = new Text(title.substring(0, start));
+            Text match = new Text(title.substring(start, start + search.length()));
+            Text after = new Text(title.substring(start + search.length()));
+            before.getStyleClass().add("text");
+            match.getStyleClass().addAll("text", "search-match");
+            after.getStyleClass().add("text");
+            box.getChildren().addAll(before, match, after);
+        }
+        return box;
     }
     private ExecutorService filterService = Executors.newSingleThreadExecutor();
     private Future<?> filterFuture;
@@ -255,6 +260,9 @@ public class LibrarySongList extends StackPane {
                 songs.addAll(m);
                 m.clear();
                 LOGGER.log(Level.INFO, "{0} songs in list", songs.size());
+
+                LOGGER.log(Level.INFO, "Filtering songs by CCLI number");
+                appendCcliMatches(songs, SongManager.get().getIndex().filter(search, SongSearchIndex.FilterType.CCLI));
             }
 
             Platform.runLater(() -> {
@@ -271,6 +279,21 @@ public class LibrarySongList extends StackPane {
             });
         });
 
+    }
+
+    /** Add number matches after existing groups without duplicating existing results. */
+    static void appendCcliMatches(List<SongDisplayable> songs, SongDisplayable[] ccliMatches) {
+        Set<Long> existingIds = new HashSet<>();
+        for (SongDisplayable song : songs) {
+            existingIds.add(song.getID());
+        }
+        TreeSet<SongDisplayable> sorted = new TreeSet<>();
+        for (SongDisplayable song : ccliMatches) {
+            if (existingIds.add(song.getID()) && sorted.add(song)) {
+                song.setLastSearch(null);
+            }
+        }
+        songs.addAll(sorted);
     }
 
     /**

@@ -3,9 +3,13 @@ quelea (2027.0) stable
   * Upgrade to Java25 and OpenJFX 25
   * New modern, clean theme
   * Universal search box (Ctrl/Cmd+K) to find songs, bible passages, images, videos, timers and notices, with a preview, and add them to the schedule
-  * Projector output can be sent over NDI to OBS Studio and other software (requires the NDI Runtime)
+  * Search the song database by CCLI number
+  * Printing now shows a preview of the pages first, and nothing is sent to the printer until it is approved
+  * The printed schedule can include the song lyrics, with or without chords
   * Default translations now used when adding song via server
   * Support for bible book names in chapters in Zefania XML import
+  * SVG (vector) logos, drawn sharply at the projector's resolution
+  * Logo size, position and offset can be set, with a preview, from the logo button (right-click) or in the options
   * Fix UTF-8 filename issue with snap build
   * Fix issue with positions being wrong when dragging items in schedule
   * Fix memory use growing without limit (and Quelea hanging) when editing a theme with a video background
@@ -16,4 +20,15 @@ quelea (2027.0) stable
   * Much faster duplicate check when importing songs
   * Fix new songs sometimes being saved twice
   * Fix changes saved just before closing Quelea sometimes being lost
+  * Bible passages can be shown in several versions at once, in the order you choose, with a line between the versions
+  * New Bibles tab: type a reference, or pick the book, chapter and verses from a grid, with the text of every chosen version shown before adding it. References are read the same way as in the universal search
+  * Fix switching bible version picking verses from the wrong book when the bibles contain different books
+  * Save notices without showing them live
+  * Images, PDF pages and presentation slides that don't fill the projector screen now have black bars around them instead of see-through ones
+  * Add ability to countdown to time of day
+  * Fix Quelea freezing or crashing (mostly on macOS) when switching between video themes or while videos play or loop; theme background and logo videos now play without sound
+  * Notices are shown on the live preview in the main window as well as on the projector
+  * Picture-in-picture mode shows a compact Quelea logo while using other applications; hover to expand it into a live preview, or pin the preview open. The main projection can optionally remain visible; the stage view remains active.
+  * Fix picture-in-picture staying expanded when switching from keyboard navigation back to the mouse
+  * The song editor shows the slide being edited as it will look live, in a floating panel that can be turned off
   * Various minor bugfixes
