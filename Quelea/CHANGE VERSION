@@ -8,6 +8,7 @@ When changing the version number, it needs to be changed in:
 Everything else should now be automated.
 Standalone filenames use CI-UNSTABLE for CI builds, the version followed by
 -beta for beta builds, and the version alone for final releases. GitHub Actions
-still publishes these builds to the CI-RELEASE prerelease.
+publishes CI builds to the CI-RELEASE prerelease. Beta and final builds are
+available as workflow artifacts for manual publication after signing.
 
 When releasing, change links on http://quelea.org/download

@@ -49,6 +49,7 @@ jobs:
           print(f'Version type {version_type} uses {policy}')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               output.write(f'slug={policy}\n')
+              output.write(f'version_type={version_type}\n')
           PY
 
       - name: Setup Java
@@ -120,6 +121,7 @@ jobs:
         id: upload-unsigned-artifact
         uses: actions/upload-artifact@v4
         with: 
+          name: unsigned-windows-installer-for-signing
           path: Quelea/dist/standalone/quelea-${{ steps.artifact-version.outputs.suffix }}-x64-windows-install.exe
           if-no-files-found: error
 
@@ -140,8 +142,14 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: 'Quelea/dist/standalone/'
 
-      - name: Upload binaries to release
+      - name: Check signed installer was returned
         if: ${{ github.event_name == 'push' }}
+        env:
+          ARTIFACT_SUFFIX: ${{ steps.artifact-version.outputs.suffix }}
+        run: test -s "Quelea/dist/standalone/quelea-${ARTIFACT_SUFFIX}-x64-windows-install.exe"
+
+      - name: Upload binaries to release
+        if: ${{ github.event_name == 'push' && steps.signing-policy.outputs.version_type == 'CI' }}
         uses: softprops/action-gh-release@v2
         with:
           files: Quelea/dist/standalone/*
@@ -153,6 +161,14 @@ jobs:
                 Quelea is also distributed as a Linux snap package. To install it, make 
                 sure snap is installed then run:
                 <pre>sudo snap install --edge quelea</pre>"
+
+      - name: Upload release standalones as workflow artifact
+        if: ${{ github.event_name == 'push' && steps.signing-policy.outputs.version_type != 'CI' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: quelea-${{ steps.artifact-version.outputs.suffix }}-standalones
+          path: Quelea/dist/standalone/
+          if-no-files-found: error
 
       - name: Upload standalones as artifact of PR
         if: ${{ github.event_name == 'pull_request' }}
