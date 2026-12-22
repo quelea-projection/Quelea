@@ -106,8 +106,11 @@ jobs:
           key: flatpak
 
       - name: Build Flatpak
+        env:
+          ARTIFACT_SUFFIX: ${{ steps.artifact-version.outputs.suffix }}
         run: |
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          cp "Quelea/dist/standalone/quelea-${ARTIFACT_SUFFIX}-java-app.tar.gz" flatpak/quelea-java-app.tar.gz
           cd flatpak
           flatpak-builder --force-clean --user --install-deps-from=flathub --repo=repo builddir org.quelea.Quelea.yml
           flatpak build-bundle repo/ "../Quelea/dist/standalone/quelea-${{ steps.artifact-version.outputs.suffix }}.flatpak" org.quelea.Quelea --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
