@@ -60,6 +60,11 @@ jobs:
       
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
+
+      - name: Determine artifact version
+        id: artifact-version
+        working-directory: Quelea
+        run: echo "suffix=$(./gradlew -q printVersionSuffix)" >> "$GITHUB_OUTPUT"
       
       - name: Install Wine and Flatpak
         run: |
@@ -90,7 +95,7 @@ jobs:
       - name: Build
         run: |
           cd Quelea
-          ./gradlew -Dversionsuffix=CI-UNSTABLE clean dist
+          ./gradlew clean dist
 
       - name: Cache Flatpak
         uses: actions/cache@v4
@@ -105,19 +110,20 @@ jobs:
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           cd flatpak
           flatpak-builder --force-clean --user --install-deps-from=flathub --repo=repo builddir org.quelea.Quelea.yml
-          flatpak build-bundle repo/ ../Quelea/dist/standalone/quelea-CI-UNSTABLE.flatpak org.quelea.Quelea --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+          flatpak build-bundle repo/ "../Quelea/dist/standalone/quelea-${{ steps.artifact-version.outputs.suffix }}.flatpak" org.quelea.Quelea --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
       - name: upload-unsigned-artifact
         if: ${{ github.event_name == 'push' }}
         id: upload-unsigned-artifact
         uses: actions/upload-artifact@v4
         with: 
-          path: Quelea/dist/standalone/quelea-CI-UNSTABLE-x64-windows-install.exe
+          path: Quelea/dist/standalone/quelea-${{ steps.artifact-version.outputs.suffix }}-x64-windows-install.exe
+          if-no-files-found: error
 
       - name: Remove unsigned artifact
         if: ${{ github.event_name == 'push' }}
         run: |
-          rm -f Quelea/dist/standalone/quelea-CI-UNSTABLE-x64-windows-install.exe
+          rm -f "Quelea/dist/standalone/quelea-${{ steps.artifact-version.outputs.suffix }}-x64-windows-install.exe"
             
       - name: Sign windows installer
         if: ${{ github.event_name == 'push' }}
