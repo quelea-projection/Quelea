@@ -1,5 +1,6 @@
 quelea (2027.2) development
 
+  * Update the Planning Center integration to the latest Java client
   * Add an opt-in remote control v2 with a web remote and API
   * Fix searching for Chinese songs
   * Optionally show song section tags in stage view
