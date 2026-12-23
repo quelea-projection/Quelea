@@ -50,8 +50,18 @@ javafx {
     modules = [ 'javafx.base', 'javafx.controls', 'javafx.fxml', 'javafx.graphics', 'javafx.media', 'javafx.swing', 'javafx.web' ]
 }
 
+def versionSource = file('src/main/java/org/quelea/services/utils/QueleaProperties.java').getText('UTF-8')
+def versionDeclarations = (versionSource =~ /(?m)^[ \t]*public\s+static\s+final\s+Version\s+VERSION\s*=\s*new\s+Version\s*\(\s*"([^"]+)"\s*,\s*VersionType\.(CI|BETA|RELEASE)\s*\)\s*;/)
+if (versionDeclarations.count != 1) {
+    throw new GradleException('Expected exactly one recognised Quelea VERSION declaration')
+}
+def (_, applicationVersion, versionType) = versionDeclarations[0]
+if (applicationVersion != project.queleaversion) {
+    throw new GradleException("QueleaProperties version ${applicationVersion} does not match gradle.properties version ${project.queleaversion}")
+}
+
 ext {
-    versionsuffix = System.properties["versionsuffix"]!=null ? System.properties["versionsuffix"] : project.queleaversion
+    versionsuffix = System.getProperty('versionsuffix') ?: (versionType == 'CI' ? 'CI-UNSTABLE' : applicationVersion + (versionType == 'BETA' ? '-beta' : ''))
 
     CPInstallerName="quelea-" + versionsuffix + "-crossplatform-install.jar"
     WindowsInstallerName="quelea-" + versionsuffix + "-x86-windows-install.exe"
@@ -62,6 +72,10 @@ ext {
     CPInstaller ="dist/standalone/" + CPInstallerName
     WindowsInstaller="dist/standalone/" + ext.WindowsInstallerName
     WindowsInstaller64="dist/standalone/" + ext.WindowsInstaller64Name
+}
+
+tasks.register('printVersionSuffix') {
+    doLast { println project.versionsuffix }
 }
 
 tasks.withType(JavaCompile) {
