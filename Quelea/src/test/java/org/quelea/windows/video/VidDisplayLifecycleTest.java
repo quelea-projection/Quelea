@@ -120,6 +120,24 @@ public class VidDisplayLifecycleTest {
     }
 
     @Test
+    @DisplayName("An Ogg video with Vorbis audio can play without a Java Vorbis decoder")
+    public void playsOggWithVorbisAudio(@TempDir Path directory) throws Exception {
+        temporaryVideo = copyResource("short-with-audio.ogv", directory);
+        CompletableFuture<Image> frame = new CompletableFuture<>();
+        CompletableFuture<Void> finished = new CompletableFuture<>();
+        onFx(() -> {
+            display = new VidDisplay(true);
+            display.setOnFrame(() -> frame.complete(display.imageProperty().get()));
+            display.setOnFinished(() -> finished.complete(null));
+            display.setURI(temporaryVideo.toUri());
+            display.play();
+        });
+        Image image = frame.get(20, TimeUnit.SECONDS);
+        Assertions.assertTrue(image.getWidth() > 1 && image.getHeight() > 1);
+        finished.get(20, TimeUnit.SECONDS);
+    }
+
+    @Test
     @DisplayName("Position and end-of-video callbacks arrive on the FX thread")
     public void callbacksRunOnFxThread(@TempDir Path directory) throws Exception {
         temporaryVideo = copyResource("short-with-audio.mp4", directory);
