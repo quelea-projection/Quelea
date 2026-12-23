@@ -40,7 +40,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/quelea-projection/Quelea/e00d97b97ec8f8ddc3edd5f90bc7f24716601656/screenshot.png</image>
+      <image>https://raw.githubusercontent.com/quelea-projection/Quelea/a56112e9d41665d40de222b289014a672cc17e90/screenshot.png</image>
       <caption>Main Quelea dashboard view</caption>
     </screenshot>
 
@@ -142,7 +142,7 @@
     </release>
 
     <release version="2024.0" date="2024-01-06">
-      <url type="details">https://raw.githubusercontent.com/quelea-projection/Quelea/638919dbff02d103463e513c9043a067ac28e0fd/Quelea/changelogs/changelog-2024.0.txtt</url>
+      <url type="details">https://raw.githubusercontent.com/quelea-projection/Quelea/638919dbff02d103463e513c9043a067ac28e0fd/Quelea/changelogs/changelog-2024.0.txt</url>
       <description>
         <p>Quelea (2024.0) stable</p>
           <ul>
