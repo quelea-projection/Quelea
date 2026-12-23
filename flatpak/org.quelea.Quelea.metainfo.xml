@@ -98,7 +98,15 @@
 
   <releases>
     <release version="2027.1" date="2026-12-23" type="development">
-      <url type="details">https://github.com/quelea-projection/Quelea/blob/master/Quelea/changelogs/changelog-2027.1.txt</url>
+      <url type="details">https://raw.githubusercontent.com/quelea-projection/Quelea/c485c4cdf45028e1ac1828fc67edb8f36f296f2a/Quelea/changelogs/changelog-2027.1.txt</url>
+      <description>
+	<p>Quelea (2027.1) Beta 1</p>
+	<ul>
+	  <li>Make scrollbars easier to grab in large libraries</li>
+	  <li>Fix copying and pasting lyrics within the song editor</li>
+	  <li>Fix upside-down shapes in PowerPoint presentation previews</li>
+	</ul>
+      </description>
     </release>
     <release version="2027.0" date="2026-12-12">
       <url type="details">https://raw.githubusercontent.com/quelea-projection/Quelea/638919dbff02d103463e513c9043a067ac28e0fd/Quelea/changelogs/changelog-2027.0.txt</url>
