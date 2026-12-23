@@ -364,7 +364,7 @@ dependencies {
     implementation 'org.apache.xmlgraphics:fop:2.12'
     // SVG logos use Batik directly; keep it aligned with FOP's version.
     implementation 'org.apache.xmlgraphics:batik-transcoder:1.20'
-    implementation 'org.quelea:planning-center:0.3.1'
+    implementation 'org.quelea:planning-center:0.5.0'
 
     implementation 'org.openoffice:unoil:4.1.2'
     implementation 'org.openoffice:bootstrap-connector:0.1.1'
