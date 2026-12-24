@@ -336,7 +336,7 @@ dependencies {
     izpack 'org.codehaus.izpack:izpack-ant:5.2.7'
 
     implementation 'com.googlecode.paradoxdriver:paradoxdriver:1.6.3'
-    implementation 'com.github.berry120.jopenlyrics:jopenlyrics:2.0'
+    implementation 'com.github.berry120.jopenlyrics:jopenlyrics:2.1'
     implementation 'org.hsqldb:hsqldb:2.7.4'
     implementation 'org.apache.poi:poi-scratchpad:6.0.1'
     implementation 'org.apache.poi:poi-ooxml:6.0.1'
