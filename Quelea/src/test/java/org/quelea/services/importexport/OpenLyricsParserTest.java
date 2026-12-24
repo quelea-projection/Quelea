@@ -51,4 +51,27 @@ public class OpenLyricsParserTest {
         Path path = Files.writeString(directory.resolve("broken.xml"), "<song>", StandardCharsets.UTF_8);
         Assertions.assertTrue(new OpenLyricsParser().getSongs(path.toFile(), null).isEmpty());
     }
+
+    @Test
+    public void rejectsDoctypeAndExternalEntities() throws Exception {
+        Path secret = Files.writeString(directory.resolve("external.txt"), "external content", StandardCharsets.UTF_8);
+        String xml = "<!DOCTYPE song [<!ENTITY external SYSTEM \"" + secret.toUri() + "\">]>"
+                + "<song xmlns=\"http://openlyrics.info/namespace/2009/song\" version=\"0.9\">"
+                + "<properties><titles><title>Test</title></titles></properties>"
+                + "<lyrics><verse name=\"v1\"><lines>&external;</lines></verse></lyrics></song>";
+        Path path = Files.writeString(directory.resolve("external-entity.xml"), xml, StandardCharsets.UTF_8);
+        Assertions.assertTrue(new OpenLyricsParser().getSongs(path.toFile(), null).isEmpty());
+    }
+
+    @Test
+    public void importsLyricsAroundInlineChords() throws Exception {
+        String xml = "<song xmlns=\"http://openlyrics.info/namespace/2009/song\" version=\"0.9\">"
+                + "<properties><titles><title>Test</title></titles></properties>"
+                + "<lyrics><verse name=\"v1\"><lines>Hello <chord name=\"C\"/>world<br/>"
+                + "Sing <chord name=\"G\"/>again</lines></verse></lyrics></song>";
+        Path path = Files.writeString(directory.resolve("chords.xml"), xml, StandardCharsets.UTF_8);
+        List<SongDisplayable> songs = new OpenLyricsParser().getSongs(path.toFile(), null);
+        Assertions.assertEquals(1, songs.size());
+        Assertions.assertTrue(songs.get(0).getLyrics(false, false, false).contains("Hello world\nSing again"));
+    }
 }

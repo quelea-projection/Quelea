@@ -18,6 +18,7 @@
 package org.quelea.services.importexport;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
@@ -111,11 +112,19 @@ public class PlanningCenterOnlineImportDialog extends Stage {
 
     public void start() {
         String currentToken = QueleaProperties.get().getPlanningCenterRefreshToken();
-        PlanningCenterClient existingClient = new PlanningCenterClient(
+        PlanningCenterClient existingClient = currentToken == null ? null : new PlanningCenterClient(
                 new AuthToken(PlanningCenterAuthenticator.getClientDetails(), currentToken)
                         .withRefreshTokenUpdater(t -> QueleaProperties.get().setPlanningCenterRefreshToken(t))
         );
-        if (currentToken == null || !existingClient.isConnected()) {
+        boolean connected = false;
+        if (existingClient != null) {
+            try {
+                connected = existingClient.isConnected();
+            } catch (UncheckedIOException ex) {
+                LOGGER.log(Level.WARNING, "Could not refresh Planning Center login", ex);
+            }
+        }
+        if (!connected) {
             authenticator.authenticate(token -> {
                 if (token.isPresent()) {
                     QueleaProperties.get().setPlanningCenterRefreshToken(token.get().getCurrentRefreshToken());

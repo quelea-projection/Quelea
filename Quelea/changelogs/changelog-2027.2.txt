@@ -1,0 +1,10 @@
+quelea (2027.2) development
+
+  * Update the Planning Center integration to the latest Java client
+  * Add an opt-in remote control v2 with a web remote and API
+  * Fix searching for Chinese songs
+  * Optionally show song section tags in stage view
+  * Hide the remote control password by default in settings
+  * Send projector output over NDI to OBS Studio and other software (requires the NDI Runtime)
+  * Set the size of translations relative to the main text in a theme
+  * Set a separate colour for each Bible version on a slide

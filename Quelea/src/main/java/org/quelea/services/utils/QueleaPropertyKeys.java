@@ -26,7 +26,6 @@ public class QueleaPropertyKeys {
     public static final String globalBibleThemeFileKey = "global.bible.theme.file";
     public static final String lastVideoDirectoryKey = "last.video.directory";
     public static final String autoplayVidKey = "autoplay.vid";
-    public static final String useVlcJavafxRenderingKey = "use.vlc.javafx.rendering";
     public static final String noticeFontSizeKey = "notice.font.size";
     public static final String autoTranslateKey = "auto.translate";
     public static final String maxFontSizeKey = "max.font.size";
@@ -43,9 +42,7 @@ public class QueleaPropertyKeys {
     public static final String stageFontKey = "stage.font";
     public static final String stageTextAlignmentKey = "stage.text.alignment";
     public static final String stageShowChordsKey = "stage.show.chords";
-    public static final String phonehomeKey = "phonehome";
     public static final String queleaScheduleExtensionKey = "quelea.schedule.extension";
-    public static final String queleaSongpackExtensionKey = "quelea.songpack.extension";
     public static final String controlScreenKey = "control.screen";
     public static final String oneLineModeKey = "one.line.mode";
     public static final String textShadowKey = "text.shadow";
@@ -57,26 +54,16 @@ public class QueleaPropertyKeys {
     public static final String stageScreenKey = "stage.screen";
     public static final String stageCoordsKey = "stage.coords";
     public static final String stageModeKey = "stage.mode";
-    public static final String minLinesKey = "min.lines";
     public static final String singleMonitorWarningKey = "single.monitor.warning";
-    public static final String websiteLocationKey = "website.location";
     public static final String discussLocationKey = "discuss.location";
-    public static final String feedbackLocationKey = "feedback.location";
     public static final String checkUpdateKey = "check.update";
     public static final String capitalFirstKey = "capital.first";
-    public static final String displaySonginfotextKey = "display.songinfotext";
     public static final String defaultBibleKey = "default.bible";
     public static final String stageChordColorKey = "stage.chord.color";
     public static final String lyricsTextBackgroundEnable = "lyrics.text.background.enable";
     public static final String lyricsTextBackgroundColor = "lyrics.text.background.color";
     public static final String stageLyricsColorKey = "stage.lyrics.color";
     public static final String stageBackgroundColorKey = "stage.background.color";
-    public static final String activeSelectionColorKey = "active.selection.color";
-    public static final String inactiveSelectionColorKey = "inactive.selection.color";
-    public static final String outlineThicknessKey = "outline.thickness";
-    public static final String noticeBoxHeightKey = "notice.box.height";
-    public static final String noticeBoxSpeedKey = "notice.box.speed";
-    public static final String godWordsKey = "god.words";
     public static final String advanceOnLiveKey = "advance.on.live";
     public static final String previewOnImageChangeKey = "preview.on.image.change";
     public static final String useOoKey = "use.oo";
@@ -99,6 +86,9 @@ public class QueleaPropertyKeys {
     public static final String useRemoteControlKey = "use.remote.control";
     public static final String remoteControlPortKey = "remote.control.port";
     public static final String remoteControlPasswordKey = "remote.control.password";
+    public static final String useRemoteV2Key = "use.remote.v2";
+    public static final String remoteV2PortKey = "remote.v2.port";
+    public static final String remoteV2DevicesUiKey = "remote.v2.devices.ui";
     public static final String smallSongTextHPositionKey = "small.song.text.h.position";
     public static final String smallSongTextVPositionKey = "small.song.text.v.position";
     public static final String smallSongTextSizeKey = "small.song.text.size";
@@ -122,6 +112,7 @@ public class QueleaPropertyKeys {
     public static final String songOverflowKey = "song.overflow";
     public static final String autoDetectPortKey = "auto.detect.port";
     public static final String stageShowClockKey = "stage.show.clock";
+    public static final String stageShowTagsKey = "stage.show.tags";
     public static final String use24hClockKey = "use.24h.clock";
     public static final String splitBibleVersesKey = "split.bible.verses";
     public static final String alwaysUseMultiBibleKey = "always.use.multi.bible";
@@ -159,6 +150,9 @@ public class QueleaPropertyKeys {
     public static final String useDefaultTranslation = "use.default.translation";
     public static final String defaultTranslationName = "default.translation.name";
     public static final String disableDirectShowForWVC1Key = "disable.directshow.for.wvc1";
+    public static final String ndiOutputEnabledKey = "ndi.output.enabled";
+    public static final String ndiSourceNameKey = "ndi.source.name";
+    public static final String ndiFrameRateKey = "ndi.frame.rate";
     public static final String schedulePrintContentKey = "schedule.print.content";
     public static final String songPrintChordsKey = "song.print.chords";
 
