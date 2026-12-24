@@ -18,7 +18,6 @@
 package org.quelea.windows.video;
 
 import javafx.application.Platform;
-import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -144,20 +143,19 @@ public class VideoStressTest {
             ThemeDTO theme = themes[random.nextInt(themes.length)];
             onFxWithin(() -> {
                 drawers.get(drawer).setTheme(theme);
-                // Force the renderer to upload the current background, like
-                // a visible preview does, while frames keep being replaced.
-                Node background = canvases.get(drawer).getCanvasBackground();
-                if (background instanceof ImageView view && view.getImage() != null) {
-                    new ImageView(view.getImage()).snapshot(null, null);
-                }
+                canvases.get(drawer).getCanvasBackground().snapshot(null, null);
             }, "switch theme " + switches.incrementAndGet());
             Thread.sleep(20 + random.nextInt(90));
         }
         for (DisplayCanvas canvas : canvases) {
             assertTrue(waitFor(() -> {
-                Node background = canvas.getCanvasBackground();
-                Image image = background instanceof ImageView view ? view.getImage() : null;
-                return image != null && image.getWidth() > 1;
+                Image image = canvas.getCanvasBackground().snapshot(null, null);
+                for (int y = 0; y < image.getHeight(); y += 10) {
+                    for (int x = 0; x < image.getWidth(); x += 10) {
+                        if ((image.getPixelReader().getArgb(x, y) & 0xffffff) != 0) return true;
+                    }
+                }
+                return false;
             }, 15_000), "Every preview should still show video after " + switches + " switches");
         }
     }
