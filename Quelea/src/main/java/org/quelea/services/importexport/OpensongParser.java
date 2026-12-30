@@ -35,6 +35,7 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import org.quelea.data.displayable.SongDisplayable;
+import org.quelea.services.utils.LineTypeChecker;
 import org.quelea.services.utils.LoggerUtils;
 import org.quelea.services.utils.UnicodeReader;
 import org.quelea.windows.main.StatusPanel;
@@ -136,65 +137,56 @@ public class OpensongParser implements SongParser {
     private String processLyrics(String lyrics) {
         StringBuilder ret = new StringBuilder();
         String[] arr = expandNumberedSections(lyrics).split("\n");
-        boolean ignoreVerse = false;
         for (String line : arr) {
             line = line.trim();
+            if (line.startsWith(";") || line.equals(".") || (line.isEmpty() && ret.isEmpty())) {
+                continue; // A comment, a chord line without chords or a blank line before the song starts
+            }
             if (line.startsWith("[") && line.endsWith("]") && line.length() > 2) {
-                ignoreVerse = false;
                 int length = ret.length();
                 if (length > 0 && (length < 2 || ret.charAt(length - 2) != '\n')) {
                     ret.append('\n');
                 }
-                String sectionTitle = line.substring(1, line.length() - 1);
-                if (sectionTitle.startsWith("V")) {
-                    if (sectionTitle.length() > 1) {
-                        line = "Verse " + sectionTitle.substring(1);
-                    } else {
-                        line = "Verse";
-                    }
-                } else if (sectionTitle.startsWith("C")) {
-                    if (sectionTitle.length() > 1) {
-                        line = "Chorus " + sectionTitle.substring(1);
-                    } else {
-                        line = "Chorus";
-                    }
-                } else if (sectionTitle.startsWith("T")) {
-                    if (sectionTitle.length() > 1) {
-                        line = "Tag " + sectionTitle.substring(1);
-                    } else {
-                        line = "Tag";
-                    }
-                } else if (sectionTitle.startsWith("B")) {
-                    if (sectionTitle.length() > 1) {
-                        line = "Bridge " + sectionTitle.substring(1);
-                    } else {
-                        line = "Bridge";
-                    }
-                } else if (sectionTitle.startsWith("P")) {
-                    if (sectionTitle.length() > 1) {
-                        line = "Pre-Chorus " + sectionTitle.substring(1);
-                    } else {
-                        line = "Pre-Chorus";
-                    }
-                } else {
-                    line = "Verse";
-                }
+                line = getSectionTitle(line.substring(1, line.length() - 1));
             } else if (line.startsWith(".")) {
-                line = line.substring(1);
+                line = getChordLine(line.substring(1));
             } else if (line.endsWith("||")) {
                 line = line.substring(0, line.length() - 2) + "\n";
             } else if (line.equals("---")) {
                 line = "";
-            } else if (line.startsWith(";")) {
-                ignoreVerse = true;
             }
             line = line.replace("|", "\n");
-
-            if (!ignoreVerse) {
-                ret.append(line).append("\n");
-            }
+            ret.append(line).append("\n");
         }
         return ret.toString();
+    }
+
+    /** Get the section title for an OpenSong heading, which can be in either case, such as V1 or c. */
+    private String getSectionTitle(String heading) {
+        if (new LineTypeChecker(heading).getLineType() == LineTypeChecker.Type.TITLE) {
+            return heading; // Already a full name, such as Chorus or Bridge 2
+        }
+        String name = switch (Character.toUpperCase(heading.charAt(0))) {
+            case 'V' -> "Verse";
+            case 'C' -> "Chorus";
+            case 'T' -> "Tag";
+            case 'B' -> "Bridge";
+            case 'P' -> "Pre-Chorus";
+            default -> "";
+        };
+        if (name.isEmpty()) {
+            return "Verse";
+        }
+        return heading.length() > 1 ? name + " " + heading.substring(1) : name;
+    }
+
+    /** Mark chords that Quelea wouldn't recognise, such as fis or N.C., so they aren't shown as lyrics. */
+    private String getChordLine(String line) {
+        line = line.replace('|', ' ');
+        if (new LineTypeChecker(line).getLineType() == LineTypeChecker.Type.NORMAL) {
+            return line + "//chords";
+        }
+        return line;
     }
 
     /** Expand OpenSong's interleaved numbered lines before parsing sections. */

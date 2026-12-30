@@ -65,6 +65,12 @@ public class ChordTransposerTest {
     }
 
     @Test
+    @DisplayName("Leaves anything that doesn't start with a note unchanged")
+    public void leavesOtherTextUnchanged() {
+        Assertions.assertEquals("D2(no3)  N.C.  A / / /", new ChordLineTransposer("C2(no3)  N.C.  G / / /").transpose(2, null));
+    }
+
+    @Test
     @DisplayName("Preserves the explicit chord marker when transposing a line")
     public void preservesChordMarker() {
         Assertions.assertEquals("D A //chords", new ChordLineTransposer("C G //chords").transpose(2, null));

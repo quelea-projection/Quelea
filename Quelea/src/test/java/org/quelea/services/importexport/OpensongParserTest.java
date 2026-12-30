@@ -112,6 +112,31 @@ public class OpensongParserTest {
     }
 
     @Test
+    public void namesSectionsFromLowerCaseHeadingsAndFullNames() throws Exception {
+        SongDisplayable song = importSong("[v1]\n First\n[c]\n Second\n[b2]\n Third\n[p]\n Fourth\n[t]\n Fifth\n"
+                + "[Chorus 2]\n Sixth\n[Intro]\n Seventh\n[CModulation]\n Eighth");
+        Assertions.assertEquals("Verse 1\nFirst\n\nChorus\nSecond\n\nBridge 2\nThird\n\nPre-Chorus\nFourth\n\n"
+                + "Tag\nFifth\n\nChorus 2\nSixth\n\nIntro\nSeventh\n\nChorus Modulation\nEighth",
+                song.getLyrics(false, false, false));
+    }
+
+    @Test
+    public void neverShowsChordLinesAsLyrics() throws Exception {
+        SongDisplayable song = importSong("[V1]\n.fis   A  N.C.\n Amazing grace\n.G | C2(no3) |\n How sweet the sound\n"
+                + ".\n That saved a wretch\n.D |  A\n Like me");
+        Assertions.assertEquals("Verse 1\nAmazing grace\nHow sweet the sound\nThat saved a wretch\nLike me",
+                song.getLyrics(false, false, false));
+        Assertions.assertEquals("Verse 1\nfis   A  N.C.\nAmazing grace\nG   C2(no3)  \nHow sweet the sound\n"
+                + "That saved a wretch\nD    A\nLike me", song.getLyrics(true, false, false));
+    }
+
+    @Test
+    public void keepsLyricsAfterAComment() throws Exception {
+        SongDisplayable song = importSong(";Slowly\n\n[V1]\n;Men only\n Amazing grace\n;Everyone\n.G C\n How sweet the sound");
+        Assertions.assertEquals("Verse 1\nAmazing grace\nG C\nHow sweet the sound", song.getLyrics(true, false, false));
+    }
+
+    @Test
     public void badEntryDoesNotStopOtherSongsBeingImported() throws Exception {
         Path zip = directory.resolve("mixed.zip");
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
@@ -137,6 +162,14 @@ public class OpensongParserTest {
         Assertions.assertEquals(1, songs.size());
         Assertions.assertEquals("Good", songs.get(0).getTitle());
         Assertions.assertEquals("Grace & peace", songs.get(0).getLyrics(false, false, false));
+    }
+
+    private SongDisplayable importSong(String lyrics) throws Exception {
+        Path zip = directory.resolve("song.zip");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
+            entry(out, "song.xml", "<song><title>Test</title><lyrics>" + lyrics + "</lyrics></song>");
+        }
+        return new OpensongParser().getSongs(zip.toFile(), null).get(0);
     }
 
     private void entry(ZipOutputStream out, String name, String text) throws Exception {
