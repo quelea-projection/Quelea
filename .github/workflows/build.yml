@@ -99,7 +99,7 @@ jobs:
           ./gradlew clean dist
 
       - name: Cache Flatpak
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             flatpak/repo
@@ -120,7 +120,7 @@ jobs:
         if: ${{ github.event_name == 'push' }}
         id: upload-unsigned-artifact
         uses: actions/upload-artifact@v7
-        with: 
+        with:
           name: unsigned-windows-installer-for-signing
           path: Quelea/dist/standalone/quelea-${{ steps.artifact-version.outputs.suffix }}-x64-windows-install.exe
           if-no-files-found: error
@@ -150,7 +150,7 @@ jobs:
 
       - name: Upload binaries to release
         if: ${{ github.event_name == 'push' && steps.signing-policy.outputs.version_type == 'CI' }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: Quelea/dist/standalone/*
           tag_name: CI-RELEASE
