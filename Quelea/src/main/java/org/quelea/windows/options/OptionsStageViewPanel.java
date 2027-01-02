@@ -33,12 +33,14 @@ import org.quelea.services.languages.LabelGrabber;
 import org.quelea.services.utils.QueleaProperties;
 import org.quelea.services.utils.Utils;
 
+
 import java.util.ArrayList;
 import java.util.HashMap;
 
 import static org.quelea.services.utils.QueleaPropertyKeys.*;
 import static org.quelea.services.utils.QueleaPropertyKeys.use24hClockKey;
 import static org.quelea.windows.options.PreferencesDialog.getColorPicker;
+
 import org.quelea.windows.style.QueleaIcon;
 
 /**
@@ -71,9 +73,10 @@ public class OptionsStageViewPanel {
         fontSelectionProperty = new SimpleObjectProperty<>(QueleaProperties.get().getStageTextFont());
     }
 
-    public Category getStageViewTab() {
+public Category getStageViewTab() {
         return Category.of(LabelGrabber.INSTANCE.getLabel("stage.options.heading"), QueleaIcon.STAGE_VIEW.create(),
                 Setting.of(LabelGrabber.INSTANCE.getLabel("stage.show.chords"), new SimpleBooleanProperty(QueleaProperties.get().getShowChords())).customKey(stageShowChordsKey),
+                Setting.of(LabelGrabber.INSTANCE.getLabel("stage.show.tags"), new SimpleBooleanProperty(QueleaProperties.get().getStageShowTags())).customKey(stageShowTagsKey),
                 Setting.of(LabelGrabber.INSTANCE.getLabel("stage.line.alignment"), lineAlignmentList, alignmentSelectionProperty).customKey(stageTextAlignmentKey),
                 Setting.of(LabelGrabber.INSTANCE.getLabel("stage.font.selection"), fontsList, fontSelectionProperty).customKey(stageFontKey),
                 getColorPicker(LabelGrabber.INSTANCE.getLabel("stage.background.colour"), QueleaProperties.get().getStageBackgroundColor()).customKey(stageBackgroundColorKey),

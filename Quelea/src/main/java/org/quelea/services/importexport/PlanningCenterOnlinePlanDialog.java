@@ -19,7 +19,7 @@ package org.quelea.services.importexport;
 
 import java.io.File;
 import java.io.IOException;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -295,7 +295,7 @@ public class PlanningCenterOnlinePlanDialog extends BorderPane {
                 String fileName = firstAttachment.getFilename();
 
                 // work out when file was last updated in PCO
-                LocalDateTime updatedAt = firstAttachment.getUpdatedAt();
+                Instant updatedAt = firstAttachment.getUpdatedAt();
 
                 fileName = importDialog.getParser().downloadFile(media, firstAttachment, fileName, itemProgress, updatedAt);
 

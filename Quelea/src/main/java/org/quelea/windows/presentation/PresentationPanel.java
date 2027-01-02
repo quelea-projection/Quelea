@@ -275,6 +275,7 @@ public class PresentationPanel extends AbstractPanel {
         if (this.displayable == displayable) {
             return;
         }
+        stopCurrent();
         this.displayable = displayable;
         if (usePowerPoint && live) {
             setPowerPointCovering(false); // Until PowerPoint shows this one.

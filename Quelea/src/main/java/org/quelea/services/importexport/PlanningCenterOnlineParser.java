@@ -20,8 +20,7 @@ import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.Instant;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javafx.scene.control.ProgressBar;
@@ -65,14 +64,13 @@ public class PlanningCenterOnlineParser {
     // if the file exists it wont be downloaded
     // will give the file a temporary name until the download is fully complete at
     // which point it will rename to indicate the file is downloaded properly
-    public String downloadFile(Media media, Attachment attachment, String fileName, ProgressBar progressBar, LocalDateTime lastUpdated) {
+    public String downloadFile(Media media, Attachment attachment, String fileName, ProgressBar progressBar, Instant lastUpdated) {
         try {
             QueleaProperties props = QueleaProperties.get();
             String fullFileName = FilenameUtils.concat(props.getDownloadPath(), fileName);
             File file = new File(fullFileName);
             if (file.exists()) {
-                long lastModified = file.lastModified();
-                if (lastUpdated == null || lastUpdated.atZone(ZoneOffset.UTC).toInstant().toEpochMilli() <= lastModified) {
+                if (isCachedFileCurrent(file, lastUpdated)) {
                     LOGGER.log(Level.INFO, "{0} exists, using existing file", file.getAbsolutePath());
                     return file.getAbsolutePath();
                 }
@@ -114,7 +112,7 @@ public class PlanningCenterOnlineParser {
 
             boolean success = partFile.renameTo(file);
             if (success && lastUpdated != null) {
-                file.setLastModified(lastUpdated.atZone(ZoneOffset.UTC).toInstant().toEpochMilli()); // set file timestamp to same as on PCO
+                file.setLastModified(lastUpdated.toEpochMilli()); // set file timestamp to same as on PCO
             }
             return file.getAbsolutePath();
         } catch (Exception e) {
@@ -122,5 +120,9 @@ public class PlanningCenterOnlineParser {
         }
 
         return "";
+    }
+
+    static boolean isCachedFileCurrent(File file, Instant lastUpdated) {
+        return lastUpdated == null || lastUpdated.toEpochMilli() <= file.lastModified();
     }
 }

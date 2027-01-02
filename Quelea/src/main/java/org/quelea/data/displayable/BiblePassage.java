@@ -59,11 +59,16 @@ import org.quelea.windows.style.QueleaIcon;
  */
 public class BiblePassage implements TextDisplayable, Serializable {
 
+    // The default UID of the class before slide-reference tracking was added.
+    private static final long serialVersionUID = 4049443016704601153L;
     private static final String VERSION_SEPARATOR = " + ";
 
     private String summary;
     private String[] smallText;
     private List<TextSection> textSections;
+    // Passage verse indices for each generated parallel section, in the same
+    // order as textSections. Older serialized passages may not have this field.
+    private List<List<Integer>> parallelSectionVerses;
     private BibleVerse[] verses;
     private ThemeDTO theme;
     private final boolean multi;
@@ -109,6 +114,7 @@ public class BiblePassage implements TextDisplayable, Serializable {
         this.verses = Arrays.copyOf(verses, verses.length);
         this.theme = theme;
         textSections = new ArrayList<>();
+        parallelSectionVerses = new ArrayList<>();
         fillTextSections();
         for (TextSection ts : getSections()) {
             ts.setTheme(theme);
@@ -236,21 +242,25 @@ public class BiblePassage implements TextDisplayable, Serializable {
         final int versesPerSlide = useChars ? Integer.MAX_VALUE : Math.max(1, maxVerses / versions.size());
         String[] slide = new String[versions.size()];
         Arrays.fill(slide, "");
+        List<Integer> slideVerseIndices = new ArrayList<>();
         int slideVerses = 0;
         int slideChars = 0;
         for (int i = 0; i < verses.length; i++) {
             String[] verseTexts = new String[versions.size()];
             int verseChars = 0;
+            boolean hasVisibleText = false;
             for (int v = 0; v < verseTexts.length; v++) {
                 String text = versions.get(v).getVerseText(i);
                 verseTexts[v] = text == null || text.isEmpty() ? "" : getVerseLabel(verses[i], versions.get(v).getVerseRef(i)) + text;
                 verseChars += verseTexts[v].length();
+                hasVisibleText |= !verseTexts[v].isBlank();
             }
             boolean full = slideVerses >= versesPerSlide || slideChars + verseChars > charsPerSlide;
             if (slideVerses > 0 && full) {
-                addParallelSection(slide);
+                addParallelSection(slide, slideVerseIndices);
                 slide = new String[versions.size()];
                 Arrays.fill(slide, "");
+                slideVerseIndices = new ArrayList<>();
                 slideVerses = 0;
                 slideChars = 0;
             }
@@ -265,22 +275,25 @@ public class BiblePassage implements TextDisplayable, Serializable {
                     for (int v = 0; v < verseTexts.length; v++) {
                         partSlide[v] = split[v][part];
                     }
-                    addParallelSection(partSlide);
+                    addParallelSection(partSlide, List.of(i));
                 }
                 continue;
             }
             for (int v = 0; v < slide.length; v++) {
                 slide[v] = (slide[v] + " " + verseTexts[v]).trim();
             }
+            if (hasVisibleText) {
+                slideVerseIndices.add(i);
+            }
             slideVerses++;
             slideChars += verseChars;
         }
         if (slideVerses > 0) {
-            addParallelSection(slide);
+            addParallelSection(slide, slideVerseIndices);
         }
     }
 
-    private void addParallelSection(String[] slide) {
+    private void addParallelSection(String[] slide, List<Integer> verseIndices) {
         List<String> lines = new ArrayList<>();
         for (String text : slide) {
             if (!text.isEmpty()) {
@@ -289,7 +302,25 @@ public class BiblePassage implements TextDisplayable, Serializable {
         }
         if (!lines.isEmpty()) {
             textSections.add(new TextSection("", lines.toArray(new String[0]), smallText, false));
+            parallelSectionVerses.add(List.copyOf(verseIndices));
         }
+    }
+
+    /**
+     * Find the passage verses represented by a generated parallel section.
+     * Indices refer to {@link #getVerses()}; a split verse appears on each
+     * section containing it. Unknown or older serialized sections return no
+     * indices rather than guessing.
+     *
+     * @param section the actual section being displayed.
+     * @return immutable verse indices, or an empty list if unavailable.
+     */
+    public List<Integer> getParallelSectionVerseIndices(TextSection section) {
+        if (!isParallel() || section == null || parallelSectionVerses == null) return List.of();
+        for (int i = 0; i < textSections.size() && i < parallelSectionVerses.size(); i++) {
+            if (textSections.get(i) == section) return parallelSectionVerses.get(i);
+        }
+        return List.of();
     }
 
     private String getVerseLabel(BibleVerse verse) {
@@ -1035,6 +1066,7 @@ public class BiblePassage implements TextDisplayable, Serializable {
     public void updateBibleLines() {
         fontSizeCache.clear();
         textSections.clear();
+        parallelSectionVerses = new ArrayList<>();
         fillTextSections();
         for (TextSection ts : getSections()) {
             ts.setTheme(theme);

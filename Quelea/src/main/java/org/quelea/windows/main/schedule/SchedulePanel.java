@@ -218,7 +218,7 @@ public class SchedulePanel extends BorderPane {
             downButton.setDisable(false);
             var selectedItem = scheduleList.getSelectionModel().getSelectedItem();
             if(selectedItem!=null) {
-                QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().setDisplayable(selectedItem.displayable(), 0);
+                QueleaApp.get().getMainWindow().getMainPanel().getPreviewPanel().setScheduleItem(selectedItem, 0);
             }
         }
     }

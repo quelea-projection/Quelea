@@ -171,8 +171,7 @@ public class NoticeDrawer {
             return;
         }
         playing = true;
-        final List<Notice> shown = new ArrayList<>();
-        shown.add(notices.get(0));
+        Notice shown = notices.getFirst();
         int queued = notices.size();
         for (NoticeDrawer mirror : mirrors) {
             mirror.show(shown, queued, null);
@@ -181,11 +180,11 @@ public class NoticeDrawer {
             playing = false;
             for (int i = notices.size() - 1; i >= 0; i--) {
                 Notice notice = notices.get(i);
-                if (shown.contains(notice)) {
+                if (notice == shown) {
                     notice.decrementTimes();
                 }
                 if (notice.getTimes() == 0) {
-                    notices.remove(notice);
+                    notices.remove(i);
                 }
             }
             if (QueleaApp.get().getMainWindow() != null) {
@@ -203,26 +202,21 @@ public class NoticeDrawer {
     }
 
     /**
-     * Scroll the given notices across this drawer's canvas once.
+     * Scroll the given notice across this drawer's canvas once.
      * <p/>
-     * @param shown the notices to show.
+     * @param notice the notice to show.
      * @param queued how many notices are waiting to be shown.
      * @param afterwards what to do when they have scrolled past, or null.
      */
-    private void show(List<Notice> shown, int queued, Runnable afterwards) {
+    private void show(Notice notice, int queued, Runnable afterwards) {
         canvas.ensureNoticesVisible();
-        final HBox textGroup = new HBox(shown.get(0).getFont().getFont().getSize() * 2);
-        final StringBuilder builder = new StringBuilder();
-        for (Notice notice : shown) {
-            builder.append(notice.getText());
-            Text noticeText = new Text(notice.getText());
-            noticeText.setFill(notice.getColor().getColor());
-            noticeText.setFont(notice.getFont().getFont());
-            textGroup.getChildren().add(noticeText);
-        }
-        FXFontMetrics metrics = new FXFontMetrics(shown.get(0).getFont().getFont());
+        Text noticeText = new Text(notice.getText());
+        noticeText.setFill(notice.getColor().getColor());
+        noticeText.setFont(notice.getFont().getFont());
+        final HBox textGroup = new HBox(noticeText.getFont().getSize() * 2, noticeText);
+        FXFontMetrics metrics = new FXFontMetrics(noticeText.getFont());
         double displayWidth = getDisplayWidth();
-        double width = metrics.computeStringWidth(builder.toString()) + textGroup.getSpacing() * (queued - 1);
+        double width = metrics.computeStringWidth(notice.getText()) + textGroup.getSpacing() * (queued - 1);
         if (QueleaProperties.get().getNoticePosition() == NoticePosition.BOTTOM) {
             StackPane.setAlignment(layer, Pos.BOTTOM_CENTER);
             layer.setAlignment(Pos.BOTTOM_CENTER);
@@ -292,7 +286,7 @@ public class NoticeDrawer {
      * @param notice notice to remove.
      */
     public synchronized void removeNotice(Notice notice) {
-        notices.remove(notice);
+        notices.removeIf(active -> active == notice);
     }
 
     /**

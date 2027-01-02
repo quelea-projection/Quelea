@@ -16,7 +16,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.quelea.data.displayable.VideoDisplayable;
 import org.quelea.testutil.VideoTestSupport;
+import org.quelea.windows.main.DisplayCanvas;
+import org.quelea.windows.multimedia.MultimediaControls;
+import org.quelea.windows.multimedia.MultimediaDrawer;
 
 import static org.quelea.testutil.VideoTestSupport.activePipelines;
 import static org.quelea.testutil.VideoTestSupport.nativePipelineMark;
@@ -116,6 +120,24 @@ public class VidDisplayLifecycleTest {
     }
 
     @Test
+    @DisplayName("An Ogg video with Vorbis audio can play without a Java Vorbis decoder")
+    public void playsOggWithVorbisAudio(@TempDir Path directory) throws Exception {
+        temporaryVideo = copyResource("short-with-audio.ogv", directory);
+        CompletableFuture<Image> frame = new CompletableFuture<>();
+        CompletableFuture<Void> finished = new CompletableFuture<>();
+        onFx(() -> {
+            display = new VidDisplay(true);
+            display.setOnFrame(() -> frame.complete(display.imageProperty().get()));
+            display.setOnFinished(() -> finished.complete(null));
+            display.setURI(temporaryVideo.toUri());
+            display.play();
+        });
+        Image image = frame.get(20, TimeUnit.SECONDS);
+        Assertions.assertTrue(image.getWidth() > 1 && image.getHeight() > 1);
+        finished.get(20, TimeUnit.SECONDS);
+    }
+
+    @Test
     @DisplayName("Position and end-of-video callbacks arrive on the FX thread")
     public void callbacksRunOnFxThread(@TempDir Path directory) throws Exception {
         temporaryVideo = copyResource("short-with-audio.mp4", directory);
@@ -135,6 +157,42 @@ public class VidDisplayLifecycleTest {
         Assertions.assertTrue(finished.get(20, TimeUnit.SECONDS), "onFinished must run on the FX thread");
         Assertions.assertTrue(positions.get() > 0, "Positions should be reported while playing");
         Assertions.assertTrue(positionsOnFx.get(), "Positions must be reported on the FX thread");
+    }
+
+    @Test
+    @DisplayName("Finishing a clip leaves the next queued clip playing")
+    public void finishingClipDoesNotStopNextClip(@TempDir Path directory) throws Exception {
+        temporaryVideo = copyResource("short-with-audio.mp4", directory);
+        CompletableFuture<Void> nextFrame = new CompletableFuture<>();
+        onFx(() -> {
+            MultimediaControls controls = new MultimediaControls();
+            MultimediaDrawer drawer = new MultimediaDrawer(controls);
+            drawer.setCanvas(new DisplayCanvas(false, null, DisplayCanvas.Priority.LOW));
+            drawer.draw(new VideoDisplayable(temporaryVideo.toString()));
+
+            var playerField = MultimediaDrawer.class.getDeclaredField("vidDisplay");
+            playerField.setAccessible(true);
+            display = (VidDisplay) playerField.get(drawer);
+            var callbackField = VidDisplay.class.getDeclaredField("onFinished");
+            callbackField.setAccessible(true);
+            Runnable finishFirst = (Runnable) callbackField.get(display);
+            display.setOnFinished(() -> {
+                // The operator's clip change is already next in the FX queue when the first clip ends.
+                Platform.runLater(() -> {
+                    drawer.draw(new VideoDisplayable(VideoTestSupport.TEST_VIDEO.getAbsolutePath()));
+                    controls.setOnStop(() -> {
+                        display.stop();
+                        nextFrame.completeExceptionally(new AssertionError("The previous clip stopped the new clip"));
+                    });
+                    display.setOnFrame(() -> nextFrame.complete(null));
+                    display.play();
+                });
+                finishFirst.run();
+            });
+            display.play();
+            return null;
+        });
+        nextFrame.get(20, TimeUnit.SECONDS);
     }
 
     @Test

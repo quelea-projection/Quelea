@@ -40,6 +40,7 @@ import javafx.util.Duration;
 import org.quelea.data.ThemeDTO;
 import org.quelea.data.VideoBackground;
 import org.quelea.data.displayable.BiblePassage;
+import org.quelea.data.displayable.SongDisplayable;
 import org.quelea.data.displayable.TextDisplayable;
 import org.quelea.data.displayable.TextSection;
 import org.quelea.services.languages.LabelGrabber;
@@ -61,6 +62,7 @@ import org.quelea.utils.WrapTextResult;
 public class StageDrawer extends WordDrawer {
 
     private String[] text;
+    private String sectionTitle;
     private Group textGroup;
     private Group smallTextGroup;
     private ThemeDTO theme;
@@ -74,6 +76,13 @@ public class StageDrawer extends WordDrawer {
         textGroup = new Group();
         smallTextGroup = new Group();
         lastClearedState = new HashMap<>();
+    }
+
+    private boolean shouldShowSectionTag(TextDisplayable displayable, String title) {
+        return QueleaProperties.get().getStageShowTags()
+                && displayable instanceof SongDisplayable
+                && title != null
+                && !title.trim().isEmpty();
     }
 
     @Override
@@ -110,11 +119,20 @@ public class StageDrawer extends WordDrawer {
         } else {
             newText = sanctifyText(text);
         }
+
+        boolean showTag = !newText.isEmpty() && shouldShowSectionTag(curDisplayable, sectionTitle);
+
         double fontSize;
         if (defaultFontSize > 0) {
             fontSize = defaultFontSize;
         } else {
-            fontSize = pickFontSize(font, newText, getCanvas().getWidth() * 0.92, getCanvas().getHeight() * 0.9);
+            List<LyricLine> sizingLines = newText;
+            if (showTag) {
+                sizingLines = new ArrayList<>(newText.size() + 1);
+                sizingLines.add(new LyricLine(sectionTitle.trim()));
+                sizingLines.addAll(newText);
+            }
+            fontSize = pickFontSize(font, sizingLines, getCanvas().getWidth() * 0.92, getCanvas().getHeight() * 0.9);
         }
         font = Font.font(font.getFamily(), FontWeight.NORMAL,
                 FontPosture.REGULAR, fontSize);
@@ -141,6 +159,24 @@ public class StageDrawer extends WordDrawer {
         getCanvas().pushLogoNoticeToFront();
 
         int y = 0;
+        if (showTag) {
+            String trimmedTag = sectionTitle.trim();
+            Font tagFont = Font.font(font.getFamily(), FontWeight.BOLD, FontPosture.REGULAR, fontSize);
+            FXFontMetrics tagMetrics = new FXFontMetrics(tagFont);
+            FormattedText tagText = new FormattedText(trimmedTag);
+            tagText.setFont(tagFont);
+            setPositionX(tagText, tagMetrics, trimmedTag);
+            tagText.setLayoutY(y);
+            Color tagColor = QueleaProperties.get().getStageChordColor();
+            if (tagColor == null) {
+                LOGGER.log(Level.WARNING, "Warning: Tag Color not initialised correctly. Using default font colour.");
+                tagColor = ThemeDTO.DEFAULT_FONT_COLOR;
+            }
+            tagText.setFill(tagColor);
+            newTextGroup.getChildren().add(tagText);
+            y += tagMetrics.getLineHeight() + getLineSpacing();
+        }
+
         ParallelTransition paintTransition = new ParallelTransition();
         for (int i = 0; i < newText.size(); i++) {
             LyricLine line = newText.get(i);
@@ -377,6 +413,9 @@ public class StageDrawer extends WordDrawer {
                 newSize = result.getFontSize();
             } else {
                 newText = sanctifyText(textArr);
+                if (shouldShowSectionTag(displayable, section.getTitle())) {
+                    newText.add(0, new LyricLine(section.getTitle().trim()));
+                }
                 newSize = pickFontSize(font, newText, width, height);
             }
             if (newSize < fontSize) {
@@ -394,13 +433,15 @@ public class StageDrawer extends WordDrawer {
         boolean fade = curDisplayable != displayable;
         double uniformFontSize = getUniformFontSize(displayable);
         curDisplayable = displayable;
+        TextSection section = displayable.getSections()[index];
+        this.sectionTitle = (displayable instanceof SongDisplayable) ? section.getTitle() : null;
         String[] bigText;
         if (QueleaProperties.get().getShowChords()) {
-            bigText = displayable.getSections()[index].getText(true, false);
+            bigText = section.getText(true, false);
         } else {
-            bigText = displayable.getSections()[index].getText(false, false);
+            bigText = section.getText(false, false);
         }
-        setText(bigText, null, displayable.getSections()[index].getSmallText(), fade, uniformFontSize);
+        setText(bigText, null, section.getSmallText(), fade, uniformFontSize);
     }
 
     /**
@@ -421,6 +462,9 @@ public class StageDrawer extends WordDrawer {
     public void setText(String[] text, String[] translations, String[] smallText, boolean fade, double fontSize) {
         if (text == null) {
             text = new String[0];
+        }
+        if (text.length == 0) {
+            this.sectionTitle = null;
         }
         if (smallText == null) {
             smallText = new String[0];
@@ -445,6 +489,7 @@ public class StageDrawer extends WordDrawer {
 
     @Override
     public void clear() {
+        this.sectionTitle = null;
         if (getCanvas().getChildren() != null) {
             getCanvas().clearNonPermanentChildren();
         }

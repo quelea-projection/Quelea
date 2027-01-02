@@ -214,6 +214,82 @@ public class BiblePassageVersionsTest {
     }
 
     @Test
+    @DisplayName("Parallel slides retain their actual verse indices when the layout changes")
+    void parallelSlidesRememberTheirVerses() throws Exception {
+        QueleaProperties.get().setProperty(QueleaPropertyKeys.maxBibleVersesKey, "2");
+        BiblePassage passage = john(16, 19).withVersions(bibles(ALPHA, BETA));
+        assertEquals(List.of(List.of(0), List.of(1), List.of(2), List.of(3)), slideVerseIndices(passage));
+        assertEquals(slideVerseIndices(passage), slideVerseIndices(reload(passage)), "schedule reload rebuilds the mapping");
+
+        QueleaProperties.get().setProperty(QueleaPropertyKeys.maxBibleVersesKey, "4");
+        passage.updateBibleLines();
+        assertEquals(List.of(List.of(0, 1), List.of(2, 3)), slideVerseIndices(passage));
+        assertTrue(passage.getParallelSectionVerseIndices(new TextSection("", new String[]{"other"}, null, false)).isEmpty());
+
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (var output = new java.io.ObjectOutputStream(bytes)) {
+            output.writeObject(passage);
+        }
+        try (var input = new java.io.ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            BiblePassage copied = (BiblePassage) input.readObject();
+            assertEquals(slideVerseIndices(passage), slideVerseIndices(copied), "Java serialization keeps the mapping");
+        }
+    }
+
+    @Test
+    @DisplayName("A verse absent from the first version still belongs to its slide")
+    void parallelSlideRecordsVerseMissingFromPrimaryVersion() {
+        QueleaProperties.get().setProperty(QueleaPropertyKeys.maxBibleVersesKey, "2");
+        BiblePassage passage = genesis(2, 3).withVersions(bibles(BETA, ALPHA));
+        assertEquals(List.of(List.of(0), List.of(1)), slideVerseIndices(passage));
+        assertArrayEquals(new String[]{"<sup>3</sup>Alpha three."}, slide(passage, 1));
+    }
+
+    @Test
+    @DisplayName("Identical slide text keeps the reference of each occurrence")
+    void identicalParallelSlidesKeepDistinctVerseIndices() throws Exception {
+        QueleaProperties props = QueleaProperties.get();
+        props.setProperty(QueleaPropertyKeys.maxBibleVersesKey, "2");
+        props.setProperty(QueleaPropertyKeys.showVerseNumbersKey, "false");
+        BiblePassage original = john(16, 17).withVersions(bibles(ALPHA, BETA));
+        BiblePassage passage = parse(original.getXML().replace("Alpha seventeen.", "Alpha sixteen.")
+                .replace("Beta seventeen.", "Beta sixteen."));
+        assertEquals(passage.getSections()[0], passage.getSections()[1], "both slides show identical text");
+        assertEquals(List.of(List.of(0), List.of(1)), slideVerseIndices(passage));
+    }
+
+    @Test
+    @DisplayName("A blank row does not add a verse to another visible row")
+    void blankParallelRowDoesNotAddAReference() throws Exception {
+        QueleaProperties props = QueleaProperties.get();
+        props.setProperty(QueleaPropertyKeys.maxBibleVersesKey, "4");
+        props.setProperty(QueleaPropertyKeys.showVerseNumbersKey, "false");
+        BiblePassage original = john(16, 17).withVersions(bibles(ALPHA, BETA));
+        BiblePassage passage = parse(original.getXML().replace("Alpha seventeen.", " ")
+                .replace("Beta seventeen.", " "));
+        assertEquals(List.of(List.of(0)), slideVerseIndices(passage));
+    }
+
+    @Test
+    @DisplayName("Every part of a split parallel verse retains its reference")
+    void splitParallelSlidesRememberTheirVerseEvenWhenVersionsHaveDifferentLengths() throws Exception {
+        QueleaProperties props = QueleaProperties.get();
+        props.setProperty(QueleaPropertyKeys.useMaxBibleCharsKey, "false");
+        props.setProperty(QueleaPropertyKeys.maxCharsKey, "8");
+        props.setProperty(QueleaPropertyKeys.showVerseNumbersKey, "false");
+        BiblePassage passage = john(16, 16).withVersions(bibles(ALPHA, BETA));
+        passage = parse(passage.getXML().replace("Beta sixteen.", "Beta one two three four five six seven eight"));
+        assertTrue(passage.getSections().length > 2);
+        assertTrue(java.util.Arrays.stream(passage.getSections()).anyMatch(section -> section.getText(false, false).length == 1),
+                "the shorter version runs out before the other");
+        for (List<Integer> indices : slideVerseIndices(passage)) assertEquals(List.of(0), indices);
+    }
+
+    private static List<List<Integer>> slideVerseIndices(BiblePassage passage) {
+        return java.util.Arrays.stream(passage.getSections()).map(passage::getParallelSectionVerseIndices).toList();
+    }
+
+    @Test
     @DisplayName("At least one verse is shown per slide")
     void atLeastOneVersePerSlide() {
         QueleaProperties.get().setProperty(QueleaPropertyKeys.maxBibleVersesKey, "1");

@@ -36,6 +36,8 @@ public class Theme {
     private Boolean videoStretch;
     private Integer textPosition;
     private Integer textAlignment;
+    private String translateFontColours;
+    private Integer translateFontSize;
     private TextShadow textShadow = new TextShadow();
 
     public Theme() {
@@ -80,6 +82,8 @@ public class Theme {
         this.videoStretch = theme.videoStretch;
         this.textPosition = theme.textPosition;
         this.textAlignment = theme.textAlignment;
+        this.translateFontColours = theme.translateFontColours;
+        this.translateFontSize = theme.translateFontSize;
     }
 
     /**
@@ -148,6 +152,38 @@ public class Theme {
     
     public void setTextAlignment(Integer textAlignment) {
         this.textAlignment = textAlignment;
+    }
+
+    /**
+     * @return the colours of the second and later translations shown at the
+     * same time, separated by commas, or an empty string.
+     */
+    @Column(name = "translateFontColours", length = STRING_LENGTH)
+    public String getTranslateFontColours() {
+        if (translateFontColours == null) {
+            return "";
+        }
+        return translateFontColours;
+    }
+
+    public void setTranslateFontColours(String translateFontColours) {
+        this.translateFontColours = translateFontColours;
+    }
+
+    /**
+     * @return the size of the translation as a percentage of the main text,
+     * or 0 if it isn't set.
+     */
+    @Column(name = "translateFontSize")
+    public Integer getTranslateFontSize() {
+        if (translateFontSize == null) {
+            return 0;
+        }
+        return translateFontSize;
+    }
+
+    public void setTranslateFontSize(Integer translateFontSize) {
+        this.translateFontSize = translateFontSize;
     }
 
     /**

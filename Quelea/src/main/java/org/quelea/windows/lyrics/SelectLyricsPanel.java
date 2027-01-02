@@ -22,6 +22,7 @@ import javafx.scene.control.SplitPane;
 import org.quelea.data.GlobalThemeStore;
 import org.quelea.data.ThemeDTO;
 import org.quelea.data.displayable.SongDisplayable;
+import org.quelea.data.displayable.IndexedDisplayable;
 import org.quelea.data.displayable.TextDisplayable;
 import org.quelea.data.displayable.TextSection;
 import org.quelea.services.utils.LoggerUtils;
@@ -164,7 +165,8 @@ public class SelectLyricsPanel extends AbstractPanel {
 
         int end = getIndex();
         MainPanel qmp = QueleaApp.get().getMainWindow().getMainPanel();
-        boolean lastSongTest = qmp.getLivePanel().getDisplayable() == qmp.getSchedulePanel().getScheduleList().getItems().get(qmp.getSchedulePanel().getScheduleList().getItems().size() - 1).displayable();
+        var items = qmp.getSchedulePanel().getScheduleList().getItems();
+        boolean lastSongTest = items.isEmpty() || isLiveOccurrence(qmp, items.getLast());
         if (start == end && QueleaProperties.get().getAdvanceOnLive() && QueleaProperties.get().getSongOverflow() && !lastSongTest) {
             qmp.getPreviewPanel().goLive();
         }
@@ -182,13 +184,15 @@ public class SelectLyricsPanel extends AbstractPanel {
         int end = getIndex();
         MainPanel qmp = QueleaApp.get().getMainWindow().getMainPanel();
         //Check to see if first song first verse
-        boolean fsfv = qmp.getSchedulePanel().getScheduleList().getItems().get(0).displayable() == qmp.getLivePanel().getDisplayable()
+        var items = qmp.getSchedulePanel().getScheduleList().getItems();
+        if (items.isEmpty()) return;
+        boolean fsfv = isLiveOccurrence(qmp, items.getFirst())
                 && (qmp.getLivePanel().getLyricsPanel().getLyricsList().getSelectionModel().getSelectedIndex() == 0);
         if ((start == end || qmp.getLivePanel().getLyricsPanel().getLyricsList().getItems().size() == 1)
                 && QueleaProperties.get().getAdvanceOnLive() && QueleaProperties.get().getSongOverflow() && !fsfv) {
             //Assuming preview panel is one ahead, and should be one behind
             int index = qmp.getSchedulePanel().getScheduleList().getSelectionModel().getSelectedIndex();
-            if (qmp.getLivePanel().getDisplayable() == qmp.getSchedulePanel().getScheduleList().getItems().get(qmp.getSchedulePanel().getScheduleList().getItems().size() - 1).displayable()) {
+            if (isLiveOccurrence(qmp, items.getLast())) {
                 index -= 1;
             } else {
                 index -= 2;
@@ -201,6 +205,12 @@ public class SelectLyricsPanel extends AbstractPanel {
 
             }
         }
+    }
+
+    private static boolean isLiveOccurrence(MainPanel main, IndexedDisplayable item) {
+        var live = main.getLivePanel();
+        return live.getScheduleItem() == null ? live.getDisplayable() == item.displayable()
+                : live.showsScheduleItem(item);
     }
 
     /**

@@ -112,6 +112,33 @@ public class NoticeMirrorTest {
         Assertions.assertTrue(result[2] < 0.5, "the preview is much smaller than the projection");
     }
 
+    @Test
+    public void finishingARemovedNoticeDoesNotCountDownAnIdenticalQueuedNotice() throws Exception {
+        CompletableFuture<Integer> remaining = new CompletableFuture<>();
+        onFx(() -> {
+            NoticeDrawer drawer = projection.getCanvas().getNoticeDrawer();
+            Notice first = new Notice("Welcome", 2, new SerializableColor(Color.WHITE),
+                    new SerializableFont(Font.font("Arial", 50)));
+            Notice second = new Notice(first.getText(), first.getTimes(), first.getColor(), first.getFont());
+            drawer.addNotice(first);
+            drawer.addNotice(second);
+            drawer.removeNotice(first);
+
+            // The scrolling group leaves the overlay as the first pass finishes.
+            Node scrolling = findText(drawer.getOverlay()).getParent();
+            scrolling.parentProperty().addListener((obs, oldParent, parent) -> {
+                if (parent == null) {
+                    Platform.runLater(() -> {
+                        remaining.complete(second.getTimes());
+                        drawer.removeNotice(second);
+                    });
+                }
+            });
+            return null;
+        });
+        Assertions.assertEquals(2, remaining.get(15, TimeUnit.SECONDS));
+    }
+
     private static Text findText(Node node) {
         if (node instanceof Text) {
             return (Text) node;
