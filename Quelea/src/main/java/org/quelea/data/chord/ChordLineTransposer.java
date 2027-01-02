@@ -60,12 +60,16 @@ public class ChordLineTransposer {
         StringBuilder result = new StringBuilder();
         while (matcher.find()) {
             String token = matcher.group();
-            String replacement = matcher.group("repeat") != null
+            String replacement = matcher.group("repeat") != null || !startsWithNote(token)
                     ? token : new ChordTransposer(token).transpose(semitones, newKey);
             matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(result);
         return result.append(marker).toString();
+    }
+
+    private static boolean startsWithNote(String token) {
+        return "ABCDEFGH".indexOf(Character.toUpperCase(token.charAt(0))) != -1;
     }
 
 }
